@@ -7,6 +7,7 @@
         <p class="page-note">Every league player is already in this event.</p>
       } @else {
         <p class="section-label">League players</p>
+        <p class="page-note">Tap players in the order they should be added. Open spots fill the field. Anyone past the field size waits.</p>
         <div class="card">
           @for (player of available; track player.userId) {
             <button class="row" type="button" (click)="toggle(player.userId)">
@@ -14,13 +15,13 @@
                 <span class="row-title">{{ player.displayName }}</span>
                 <span class="row-meta">{{ formatIndex(player.handicapIndex) }} index</span>
               </span>
-              <span class="check" [class.check-on]="isSelected(player.userId)">&#10003;</span>
+              <span class="check" [class.check-on]="isSelected(player.userId)">@if (pickOrder(player.userId); as order) { {{ order }} }</span>
             </button>
           }
         </div>
 
         <button class="btn-primary" type="button" [disabled]="busy || selected.length === 0" (click)="save()">
-          Add {{ selected.length }} player{{ selected.length === 1 ? '' : 's' }}
+          Add {{ selected.length }} player{{ selected.length === 1 ? '' : 's' }}@if (overflow) { · {{ overflow }} on the waitlist }
         </button>
       }
     }

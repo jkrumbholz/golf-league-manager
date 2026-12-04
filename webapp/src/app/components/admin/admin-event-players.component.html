@@ -4,17 +4,21 @@
 
     @if (dashboard) {
       <p class="section-label">Tap a chip when you have the cash</p>
+      @if (notice) { <p class="page-note">{{ notice }}</p> }
 
       @if (dashboard.registrations.length === 0) {
         <p class="page-note">Nobody has signed up yet.</p>
       } @else {
-        <div class="card">
-          @for (player of dashboard.registrations; track player.userId) {
+        @for (section of sections(); track section.label) {
+          @if (section.label) { <p class="section-label">{{ section.label }}</p> }
+          <div class="card">
+          @for (player of section.players; track player.userId) {
             <div class="row row-static">
               <span class="row-body">
                 <span class="row-title">{{ player.displayName }}</span>
                 <span class="row-meta">
                   {{ formatIndex(player.handicapIndex) }} index
+                  @if (player.waitlisted) { · Waiting }
                   @if (isGuest(player)) { · Guest }
                   @if (staleIndex(player)) {
                     · profile {{ formatIndex(player.profileHandicapIndex) }}
@@ -40,7 +44,8 @@
               }
             </div>
           }
-        </div>
+          </div>
+        }
       }
 
       @if (setupName) {
@@ -56,7 +61,7 @@
       @if (!paymentsOnly) {
         <app-handicap-import [leagueId]="dashboard.event.leagueId" [eventId]="eventId" [disabled]="busy" (applied)="afterImport()"></app-handicap-import>
         <button class="btn-secondary btn-block" type="button" [disabled]="busy" (click)="refreshIndexes()">Refresh indexes</button>
-        <p class="page-note">{{ notice || 'Pulls in the current profile index. A player who has posted a score keeps the index from this event.' }}</p>
+        <p class="page-note">Pulls in the current profile index. A player who has posted a score keeps the index from this event.</p>
         <button class="btn-primary" type="button" (click)="add()">Add players</button>
       }
     }

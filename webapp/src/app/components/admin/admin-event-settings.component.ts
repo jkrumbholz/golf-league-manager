@@ -1,6 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { waitlistNotice } from '../../models/waitlist';
 import { ShellComponent } from '../../ui/shell.component';
 import { AdminEventScreen } from './admin-event-screen';
 
@@ -23,13 +24,16 @@ export class AdminEventSettingsComponent extends AdminEventScreen implements OnI
     this.error = '';
     this.busy = true;
     try {
-      await this.api.put('event', {
+      const saved = await this.api.put<{ promoted?: string[]; demoted?: string[] }>('event', {
         id: event.id,
         name: event.name,
         format: event.format,
         startDate: event.startDate,
         endDate: event.endDate,
         entryFee: Number(event.entryFee),
+        fieldSize: event.fieldSize === null || event.fieldSize === undefined || String(event.fieldSize) === ''
+          ? null
+          : Number(event.fieldSize),
         handicapAllowance: Number(event.handicapAllowance ?? 100),
         teamSize: event.teamSize,
         playersPickTeams: event.playersPickTeams,
@@ -41,7 +45,8 @@ export class AdminEventSettingsComponent extends AdminEventScreen implements OnI
         facilityId: event.facilityId,
         courseConfigurationId: event.courseConfigurationId,
       });
-      await this.router.navigate(['/admin/events', this.eventId]);
+      const notice = waitlistNotice(saved.promoted ?? [], saved.demoted ?? []);
+      await this.router.navigate(['/admin/events', this.eventId], notice ? { state: { notice } } : undefined);
     } catch (error: unknown) {
       this.error = error instanceof Error ? error.message : 'Could not save the event';
     } finally {

@@ -36,6 +36,13 @@
       </label>
 
       <label class="field">
+        <span class="field-label">Field size</span>
+        <input name="fieldSize" type="number" inputmode="numeric" min="1" max="200" step="1" [(ngModel)]="fieldSize" />
+        <span class="field-hint">The first players added play. Anyone past this number waits, in the order you add them.</span>
+        @if (fieldErrors['fieldSize']) { <span class="field-error">{{ fieldErrors['fieldSize'] }}</span> }
+      </label>
+
+      <label class="field">
         <span class="field-label">Handicap allowance %</span>
         <input name="handicapAllowance" type="number" inputmode="decimal" min="0" max="100" step="1" [(ngModel)]="handicapAllowance" />
         <span class="field-hint">100 uses the full index. 50 plays half the strokes. A plus index is reduced the same way.</span>

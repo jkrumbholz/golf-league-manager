@@ -19,6 +19,7 @@ export class AdminEventFormComponent implements OnInit {
   startDate = '';
   endDate = '';
   entryFee = 0;
+  fieldSize = 12;
   handicapAllowance = 100;
   teamSize = 2;
   playersPickTeams = false;
@@ -49,6 +50,10 @@ export class AdminEventFormComponent implements OnInit {
     this.error = '';
     if (!this.name.trim()) this.fieldErrors['name'] = 'Give the event a name';
     if (!this.startDate) this.fieldErrors['startDate'] = 'Pick a date';
+    const fieldSize = Number(this.fieldSize);
+    if (!Number.isInteger(fieldSize) || fieldSize < 1 || fieldSize > 200) {
+      this.fieldErrors['fieldSize'] = 'Field size must be from 1 to 200';
+    }
     if (Object.keys(this.fieldErrors).length > 0) return;
 
     this.saving = true;
@@ -60,6 +65,7 @@ export class AdminEventFormComponent implements OnInit {
         startDate: this.startDate,
         endDate: this.endDate || this.startDate,
         entryFee: Number(this.entryFee),
+        fieldSize,
         handicapAllowance: Number(this.handicapAllowance),
         teamSize: this.selectedFormat.teamSize ?? Number(this.teamSize),
         playersPickTeams: this.playersPickTeams,

@@ -4,6 +4,7 @@
 
     @if (dashboard) {
       <p class="section-label">{{ meta() }}</p>
+      @if (notice) { <p class="page-note">{{ notice }}</p> }
 
       <div class="card">
         <a class="row" [class.row-disabled]="paymentsOnly" [attr.tabindex]="paymentsOnly ? -1 : null" [routerLink]="setupLink(['/admin/events', eventId, 'course'])">

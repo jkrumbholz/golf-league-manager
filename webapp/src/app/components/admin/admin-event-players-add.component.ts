@@ -1,6 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { formatHandicapIndex } from '../../models/handicap';
+import { waitlistNotice } from '../../models/waitlist';
 import { ShellComponent } from '../../ui/shell.component';
 import { AdminEventScreen } from './admin-event-screen';
 
@@ -28,6 +29,19 @@ export class AdminEventPlayersAddComponent extends AdminEventScreen implements O
     return this.selected.includes(userId);
   }
 
+  pickOrder(userId: number): number {
+    const index = this.selected.indexOf(userId);
+    return index < 0 ? 0 : index + 1;
+  }
+
+  get overflow(): number {
+    const size = this.dashboard?.event.fieldSize;
+    if (size == null) return 0;
+    const playing = (this.dashboard?.registrations ?? []).filter(player => !player.waitlisted).length;
+    const open = Math.max(0, size - playing);
+    return Math.max(0, this.selected.length - open);
+  }
+
   toggle(userId: number): void {
     this.selected = this.isSelected(userId)
       ? this.selected.filter(id => id !== userId)
@@ -36,13 +50,21 @@ export class AdminEventPlayersAddComponent extends AdminEventScreen implements O
 
   async save(): Promise<void> {
     const ids = [...this.selected];
+    const names = new Map(this.available.map(player => [player.userId, player.displayName]));
     this.error = '';
     this.busy = true;
     try {
+      const waiting: string[] = [];
       for (const userId of ids) {
-        await this.api.put('registration', { eventId: this.eventId, userId, addPlayer: true });
+        const result = await this.api.put<{ waitlisted: boolean; displayName: string }>('registration', {
+          eventId: this.eventId,
+          userId,
+          addPlayer: true,
+        });
+        if (result.waitlisted) waiting.push(result.displayName || names.get(userId) || 'A player');
       }
-      await this.router.navigate(['/admin/events', this.eventId, 'players']);
+      const notice = waitlistNotice([], waiting);
+      await this.router.navigate(['/admin/events', this.eventId, 'players'], notice ? { state: { notice } } : undefined);
     } catch (error: unknown) {
       this.error = error instanceof Error ? error.message : 'Could not add those players';
     } finally {

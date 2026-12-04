@@ -32,6 +32,7 @@ import {
 } from '../scoring/scoring';
 import { eligiblePartnerIds, supportsVirtualPartner, virtualPartnerTeamName } from '../scoring/virtual-partner';
 import { planHandicapImport, reportHandicapImport } from './handicap-import';
+import { fieldChange, markWaitlist, nextFromWaitlist } from './waitlist';
 
 interface EventRow {
   id: number;
@@ -54,6 +55,7 @@ interface EventRow {
   longDriveEntryFee: number;
   handicapAllowance: number;
   scoringEnabled: boolean;
+  fieldSize: number | null;
 }
 
 interface RoundRow {
@@ -96,6 +98,10 @@ interface RegistrationRow {
   longDriveEntered: boolean;
   ctpPaid: boolean;
   longDrivePaid: boolean;
+  createdAt: string | Date;
+  id: number;
+  signupOrder: number;
+  waitlisted: boolean;
 }
 
 interface GroupMemberRow {
@@ -149,6 +155,17 @@ function asNumber(value: any, fallback: number | null = null): number | null {
   if (value === null || value === undefined || value === '') return fallback;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/** Undefined means the caller left the field alone. Null or blank clears the cap. */
+function parseFieldSize(value: unknown, whenMissing: number | null | undefined): number | null | undefined {
+  if (value === undefined) return whenMissing;
+  if (value === null || value === '') return null;
+  const size = Number(value);
+  if (!Number.isInteger(size) || size < 1 || size > 200) {
+    throw new HttpError('Field size must be from 1 to 200');
+  }
+  return size;
 }
 
 function requireText(value: any, label: string): string {
@@ -787,11 +804,34 @@ export async function saveEvent(client: Client, user: AuthUser, body: any) {
     handicapAllowance: Math.min(100, Math.max(0, asNumber(body.handicapAllowance, 100) ?? 100)),
     scoringEnabled: Boolean(body.scoringEnabled),
   };
+  const fieldSize = parseFieldSize(body.fieldSize, body.id ? undefined : 12);
 
   if (body.id) {
     const eventId = Number(body.id);
     const leagueId = await leagueIdForEvent(client, eventId);
     await assertOrganizer(client, leagueId, user.id);
+    const current = await client.query(
+      `
+        SELECT e.field_size AS "fieldSize"
+        FROM event e
+        WHERE e.id = $1
+      `,
+      [eventId]
+    );
+    if (current.rows.length === 0) throw new HttpError('Event not found', 404);
+    const oldSize = current.rows[0].fieldSize == null ? null : Number(current.rows[0].fieldSize);
+    const nextSize = fieldSize === undefined ? oldSize : fieldSize;
+    const seats = await client.query(
+      `
+        SELECT u.display_name AS "displayName"
+        FROM event_registration r
+        JOIN app_user u ON u.id = r.user_id
+        WHERE r.event_id = $1
+        ORDER BY r.created_at, r.id
+      `,
+      [eventId]
+    );
+    const moves = fieldChange(seats.rows.map(row => String(row.displayName)), oldSize, nextSize);
     await client.query(
       `
         UPDATE event
@@ -809,7 +849,8 @@ export async function saveEvent(client: Client, user: AuthUser, body: any) {
             long_drive_enabled = $13,
             long_drive_entry_fee = $14,
             handicap_allowance = $15,
-            scoring_enabled = $16
+            scoring_enabled = $16,
+            field_size = $17
         WHERE id = $1
       `,
       [
@@ -829,9 +870,10 @@ export async function saveEvent(client: Client, user: AuthUser, body: any) {
         values.longDriveEntryFee,
         values.handicapAllowance,
         values.scoringEnabled,
+        nextSize,
       ]
     );
-    return { id: eventId };
+    return { id: eventId, promoted: moves.promoted, demoted: moves.demoted };
   }
 
   const seasonId = Number(body.seasonId);
@@ -845,9 +887,9 @@ export async function saveEvent(client: Client, user: AuthUser, body: any) {
         season_id, name, format, course_configuration_id, facility_id, entry_fee,
         start_date, end_date, players_pick_teams, team_size, signup_token,
         ctp_enabled, ctp_entry_fee, long_drive_enabled, long_drive_entry_fee, handicap_allowance,
-        scoring_enabled
+        scoring_enabled, field_size
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
       RETURNING id
     `,
     [
@@ -868,6 +910,7 @@ export async function saveEvent(client: Client, user: AuthUser, body: any) {
       values.longDriveEntryFee,
       values.handicapAllowance,
       values.scoringEnabled,
+      fieldSize ?? 12,
     ]
   );
   const eventId = inserted.rows[0].id;
@@ -950,7 +993,10 @@ export async function saveRegistration(client: Client, user: AuthUser, body: any
       `,
       [bundle.event.id, ctpEntered, longDriveEntered, user.id]
     );
-    return { eventId: bundle.event.id };
+    const already = bundle.registrations.some(row => Number(row.userId) === user.id);
+    const playing = bundle.registrations.filter(row => !row.waitlisted).length;
+    const waitlisted = !already && bundle.event.fieldSize != null && playing >= Number(bundle.event.fieldSize);
+    return { eventId: bundle.event.id, waitlisted };
   }
 
   const eventId = Number(body.eventId);
@@ -1003,6 +1049,7 @@ export async function saveRegistration(client: Client, user: AuthUser, body: any
       [leagueId, targetUserId]
     );
     if (member.rows.length === 0) throw new HttpError('That person is not in this league');
+    const seat = await seatBeforeAdd(client, eventId, targetUserId);
     await client.query(
       `
         INSERT INTO event_registration (event_id, user_id, handicap_index)
@@ -1011,7 +1058,7 @@ export async function saveRegistration(client: Client, user: AuthUser, body: any
       `,
       [eventId, targetUserId]
     );
-    return { eventId };
+    return { eventId, waitlisted: seat.waitlisted, displayName: seat.displayName };
   }
 
   if (body.paid !== undefined) {
@@ -1193,7 +1240,7 @@ export async function saveTeam(client: Client, user: AuthUser, body: any) {
   if (teamId == null) throw new HttpError('Team is required');
 
   const memberId = Number(body.userId || user.id);
-  await assertRegistered(bundle, memberId);
+  assertInField(bundle, memberId);
   const existing = await client.query(
     `
       SELECT t.id
@@ -1292,7 +1339,7 @@ export async function saveGroup(client: Client, user: AuthUser, body: any) {
   if (action === 'addPlayer') {
     if (teamFormat) throw new HttpError('Add the team to the tee time');
     const userId = Number(body.userId);
-    await assertRegistered(bundle, userId);
+    assertInField(bundle, userId);
     assertGroupRoom(bundle, group, 1);
     await assertNotGrouped(client, eventId, 'user', userId);
     await client.query(`INSERT INTO tee_group_member (tee_group_id, user_id) VALUES ($1, $2)`, [groupId, userId]);
@@ -1444,6 +1491,7 @@ async function moveGroupPlayer(client: Client, bundle: Bundle, eventId: number, 
       [userId, eventId]
     );
     if (teamId != null) {
+      assertInField(bundle, userId);
       await client.query(`INSERT INTO team_member (team_id, user_id) VALUES ($1, $2)`, [teamId, userId]);
     }
     for (const id of new Set([...current, ...(teamId == null ? [] : [teamId])])) {
@@ -1455,6 +1503,7 @@ async function moveGroupPlayer(client: Client, bundle: Bundle, eventId: number, 
   }
   const groupId = body.groupId == null || body.groupId === '' ? null : Number(body.groupId);
   if (groupId != null) {
+    assertInField(bundle, userId);
     const group = bundle.groups.find(item => item.id === groupId);
     if (!group) throw new HttpError('Group not found', 404);
     if (group.members.some(member => member.userId === userId)) return { eventId, groupId };
@@ -1575,8 +1624,30 @@ async function dropEventPlayer(client: Client, bundle: Bundle, eventId: number, 
     if (Number(left.rows[0].count) === 0) await client.query(`DELETE FROM team WHERE id = $1`, [teamId]);
     else await refreshTeamName(client, teamId);
   }
+  const promoted = nextFromWaitlist(bundle.registrations, userId);
   await client.query(`DELETE FROM event_registration WHERE event_id = $1 AND user_id = $2`, [eventId, userId]);
-  return { eventId };
+  return { eventId, promoted };
+}
+
+async function seatBeforeAdd(client: Client, eventId: number, userId: number): Promise<{ waitlisted: boolean; displayName: string }> {
+  const status = await client.query(
+    `
+      SELECT e.field_size AS "fieldSize",
+             u.display_name AS "displayName",
+             (SELECT COUNT(*)::int FROM event_registration r WHERE r.event_id = e.id) AS count,
+             EXISTS (
+               SELECT 1 FROM event_registration r WHERE r.event_id = e.id AND r.user_id = $2
+             ) AS already
+      FROM event e
+      JOIN app_user u ON u.id = $2
+      WHERE e.id = $1
+    `,
+    [eventId, userId]
+  );
+  const row = status.rows[0];
+  const fieldSize = row?.fieldSize == null ? null : Number(row.fieldSize);
+  const waitlisted = !!row && !row.already && fieldSize != null && Number(row.count) >= fieldSize;
+  return { waitlisted, displayName: row?.displayName ?? '' };
 }
 
 async function addEventGuest(client: Client, eventId: number, body: any) {
@@ -1588,20 +1659,32 @@ async function addEventGuest(client: Client, eventId: number, body: any) {
   if (!Number.isFinite(handicapIndex) || handicapIndex < -10 || handicapIndex > 54) {
     throw new HttpError('Enter a handicap from 0 to 54, or a plus index up to +10');
   }
+  const open = await client.query(
+    `
+      SELECT field_size AS "fieldSize",
+             (SELECT COUNT(*)::int FROM event_registration WHERE event_id = $1) AS count
+      FROM event
+      WHERE id = $1
+    `,
+    [eventId]
+  );
+  const fieldSize = open.rows[0]?.fieldSize == null ? null : Number(open.rows[0].fieldSize);
+  const waitlisted = fieldSize != null && Number(open.rows[0]?.count ?? 0) >= fieldSize;
+  const displayName = defaultDisplayName(firstName, lastName);
   const inserted = await client.query(
     `
       INSERT INTO app_user (first_name, last_name, display_name, handicap_index)
       VALUES ($1, $2, $3, $4)
       RETURNING id
     `,
-    [firstName, lastName, defaultDisplayName(firstName, lastName), handicapIndex]
+    [firstName, lastName, displayName, handicapIndex]
   );
   const userId = Number(inserted.rows[0].id);
   await client.query(
     `INSERT INTO event_registration (event_id, user_id, handicap_index) VALUES ($1, $2, $3)`,
     [eventId, userId, handicapIndex]
   );
-  return { eventId, userId };
+  return { eventId, userId, displayName, waitlisted };
 }
 
 export async function saveScores(client: Client, user: AuthUser, body: any) {
@@ -1612,8 +1695,9 @@ export async function saveScores(client: Client, user: AuthUser, body: any) {
   const bundle = await loadBundle(client, eventId);
   const role = await assertLeagueMember(client, bundle.event.leagueId, user.id);
   if (!bundle.event.scoringEnabled) throw new HttpError('Scoring is closed for this event');
-  const registered = bundle.registrations.some(row => row.userId === user.id);
+  const registered = bundle.registrations.find(row => Number(row.userId) === user.id);
   if (!registered) throw new HttpError('Sign up before entering scores', 403);
+  if (registered.waitlisted) throw new HttpError('You are on the waitlist');
 
   const holes = holesFor(bundle, roundId);
   const incoming: HoleGross[] = Array.isArray(body.scores) ? body.scores : [];
@@ -1746,10 +1830,12 @@ export async function getLeaderboard(client: Client, eventId: number, viewerId: 
     holeCount: bundle.holes.filter(hole => Number(hole.roundId) === Number(bundle.rounds[0]?.id)).length,
     firstRoundId: bundle.rounds[0]?.id ?? null,
     scoringEnabled: Boolean(bundle.event.scoringEnabled),
-    inField: viewerId != null && bundle.registrations.some(row => Number(row.userId) === viewerId),
+    inField: viewerId != null && bundle.registrations.some(row => Number(row.userId) === viewerId && !row.waitlisted),
+    waitlisted: viewerId != null && bundle.registrations.some(row => Number(row.userId) === viewerId && row.waitlisted),
     viewerRole: viewerId == null ? null : await memberRole(client, bundle.event.leagueId, viewerId),
     rows,
     field: anyoneSeated(bundle) ? [] : currentField(bundle),
+    waitlist: currentWaitlist(bundle),
     winners: placeWinners(bundle),
     closestToPin: pinWinner(bundle),
     sideGames: sideGameWinners(bundle),
@@ -1763,10 +1849,25 @@ function anyoneSeated(bundle: Bundle): boolean {
 
 /** Signed-up players, shown until someone is placed in a tee time. */
 function currentField(bundle: Bundle): Array<{ userId: number; name: string; photos: string[]; faces: FaceSlot[] }> {
-  return bundle.registrations.map(row => {
+  return playingRegistrations(bundle).map(row => {
     const userId = Number(row.userId);
     return { userId, name: row.displayName, photos: photosFor(bundle, [userId]), faces: facesFor(bundle, [userId]) };
   });
+}
+
+function currentWaitlist(bundle: Bundle): Array<{ userId: number; name: string; order: number; photos: string[]; faces: FaceSlot[] }> {
+  return bundle.registrations
+    .filter(row => row.waitlisted)
+    .map((row, index) => {
+      const userId = Number(row.userId);
+      return {
+        userId,
+        name: row.displayName,
+        order: index + 1,
+        photos: photosFor(bundle, [userId]),
+        faces: facesFor(bundle, [userId]),
+      };
+    });
 }
 
 function placeWinners(bundle: Bundle): Array<{ place: number; name: string; photos: string[]; faces: FaceSlot[] }> {
@@ -1953,7 +2054,8 @@ async function loadBundle(client: Client, eventId: number): Promise<Bundle> {
         e.long_drive_enabled AS "longDriveEnabled",
         e.long_drive_entry_fee::float AS "longDriveEntryFee",
         e.handicap_allowance::float AS "handicapAllowance",
-        e.scoring_enabled AS "scoringEnabled"
+        e.scoring_enabled AS "scoringEnabled",
+        e.field_size AS "fieldSize"
       FROM event e
       JOIN season s ON s.id = e.season_id
       JOIN league l ON l.id = s.league_id
@@ -2005,11 +2107,12 @@ async function loadBundle(client: Client, eventId: number): Promise<Bundle> {
                u.handicap_index::float AS "profileHandicapIndex",
                u.profile_picture_url AS "profilePictureUrl",
                r.paid, r.ctp_entered AS "ctpEntered", r.long_drive_entered AS "longDriveEntered",
-               r.ctp_paid AS "ctpPaid", r.long_drive_paid AS "longDrivePaid"
+               r.ctp_paid AS "ctpPaid", r.long_drive_paid AS "longDrivePaid",
+               r.id, r.created_at AS "createdAt"
         FROM event_registration r
         JOIN app_user u ON u.id = r.user_id
         WHERE r.event_id = $1
-        ORDER BY u.display_name
+        ORDER BY r.created_at, r.id
       `,
       [eventId]
     ),
@@ -2127,7 +2230,10 @@ async function loadBundle(client: Client, eventId: number): Promise<Bundle> {
     rounds: rounds.rows,
     teeSets: teeSets.rows,
     holes: holes.rows,
-    registrations: registrations.rows,
+    registrations: markWaitlist(
+      registrations.rows,
+      eventResult.rows[0].fieldSize == null ? null : Number(eventResult.rows[0].fieldSize)
+    ),
     photos: profilePhotos(registrations.rows, memberRows.rows),
     teams,
     virtualPartner: drawRows.rows[0]
@@ -2199,6 +2305,7 @@ function publicEvent(event: EventRow) {
     longDriveEnabled: event.longDriveEnabled,
     longDriveEntryFee: event.longDriveEntryFee,
     scoringEnabled: Boolean(event.scoringEnabled),
+    fieldSize: event.fieldSize == null ? null : Number(event.fieldSize),
   };
 }
 
@@ -2232,7 +2339,7 @@ function playerSetups(bundle: Bundle): PlayerSetup[] {
   ordered.forEach(team => team.members.forEach(member => {
     if (!teamByUser.has(member.userId)) teamByUser.set(member.userId, team.teamId);
   }));
-  return bundle.registrations.map(row => ({
+  return playingRegistrations(bundle).map(row => ({
     userId: Number(row.userId),
     displayName: row.displayName,
     handicapIndex: Number(row.handicapIndex),
@@ -2622,7 +2729,7 @@ function publicVirtualPartner(bundle: Bundle) {
     teamId: draw?.teamId ?? team?.teamId ?? null,
     designated,
     selected: selectedUserId == null ? null : partnerPlayer(bundle, selectedUserId),
-    eligible: eligiblePartnerIds(bundle.registrations.map(player => Number(player.userId)), designatedUserId)
+    eligible: eligiblePartnerIds(playingRegistrations(bundle).map(player => Number(player.userId)), designatedUserId)
       .map(userId => partnerPlayer(bundle, userId))
       .filter((player): player is NonNullable<typeof player> => player != null),
   };
@@ -2632,7 +2739,7 @@ async function designateVirtualPartner(client: Client, bundle: Bundle, role: str
   if (role !== 'organizer') throw new HttpError('Only a league organizer can set a virtual partner', 403);
   if (!supportsVirtualPartner(bundle.event.format)) throw new HttpError('This format does not use a virtual partner');
   const userId = Number(body.userId);
-  await assertRegistered(bundle, userId);
+  assertInField(bundle, userId);
   if (bundle.virtualPartner && bundle.virtualPartner.designatedUserId !== userId) {
     throw new HttpError('This event already has a virtual partner');
   }
@@ -2726,7 +2833,7 @@ async function drawVirtualPartner(
   if (!team || designatedUserId == null) throw new HttpError('Choose the player who needs a virtual partner first');
   if (redraw && body.confirm !== true) throw new HttpError('Confirm the redraw before replacing the partner');
 
-  const eligible = eligiblePartnerIds(bundle.registrations.map(player => Number(player.userId)), designatedUserId);
+  const eligible = eligiblePartnerIds(playingRegistrations(bundle).map(player => Number(player.userId)), designatedUserId);
   if (eligible.length === 0) throw new HttpError('Sign up at least one other player before drawing a partner');
 
   await client.query('BEGIN');
@@ -2801,7 +2908,7 @@ function virtualPartnerResult(bundle: Bundle, designatedUserId: number, selected
     teamId: bundle.virtualPartner?.teamId ?? bundle.teams.find(team => team.virtualPartner)?.teamId ?? null,
     designated,
     selected,
-    eligible: eligiblePartnerIds(bundle.registrations.map(player => Number(player.userId)), designatedUserId)
+    eligible: eligiblePartnerIds(playingRegistrations(bundle).map(player => Number(player.userId)), designatedUserId)
       .map(userId => partnerPlayer(bundle, userId))
       .filter((player): player is NonNullable<typeof player> => player != null),
   };
@@ -2811,6 +2918,16 @@ async function assertRegistered(bundle: Bundle, userId: number) {
   if (!bundle.registrations.some(row => Number(row.userId) === userId)) {
     throw new HttpError('That player is not signed up');
   }
+}
+
+function playingRegistrations(bundle: Bundle): RegistrationRow[] {
+  return bundle.registrations.filter(row => !row.waitlisted);
+}
+
+function assertInField(bundle: Bundle, userId: number) {
+  const row = bundle.registrations.find(item => Number(item.userId) === Number(userId));
+  if (!row) throw new HttpError('That player is not signed up');
+  if (row.waitlisted) throw new HttpError('That player is on the waitlist');
 }
 
 async function assertCanEditTeam(bundle: Bundle, role: string, userId: number, teamId: number) {
