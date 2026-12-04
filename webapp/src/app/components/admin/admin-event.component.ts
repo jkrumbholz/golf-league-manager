@@ -18,6 +18,7 @@ export class AdminEventComponent implements OnInit {
   dashboard: Dashboard | null = null;
   error = '';
   busy = false;
+  notice = '';
 
   constructor(
     private route: ActivatedRoute,
@@ -27,6 +28,8 @@ export class AdminEventComponent implements OnInit {
   ) {}
 
   async ngOnInit(): Promise<void> {
+    const arrived = history.state?.notice;
+    if (typeof arrived === 'string') this.notice = arrived;
     this.eventId = Number(this.route.snapshot.paramMap.get('eventId'));
     try {
       this.dashboard = await this.api.post<Dashboard>('dashboard', { eventId: this.eventId });
@@ -97,6 +100,10 @@ export class AdminEventComponent implements OnInit {
     if (!this.dashboard) return '';
     const players = this.dashboard.registrations;
     const paid = players.filter(player => player.paid).length;
+    const waiting = players.filter(player => player.waitlisted).length;
+    if (waiting > 0) {
+      return `${players.length - waiting} in the field · ${waiting} waiting · ${paid} paid`;
+    }
     return `${players.length} signed up · ${paid} paid`;
   }
 

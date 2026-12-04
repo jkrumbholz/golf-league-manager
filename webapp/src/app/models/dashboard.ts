@@ -8,6 +8,8 @@ export interface Registration {
   longDriveEntered: boolean;
   ctpPaid: boolean;
   longDrivePaid: boolean;
+  waitlisted?: boolean;
+  signupOrder?: number;
 }
 
 export interface Team {
@@ -61,6 +63,7 @@ export interface EventDetail {
   longDriveEnabled: boolean;
   longDriveEntryFee: number;
   scoringEnabled: boolean;
+  fieldSize: number | null;
   facilityId: number | null;
   courseConfigurationId: number | null;
   leagueName: string;

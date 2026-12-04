@@ -59,7 +59,7 @@ export class AdminEventTeamsComponent extends AdminEventScreen implements OnInit
       (this.dashboard?.teams ?? []).flatMap(team => team.members.map(member => member.userId))
     );
     return (this.dashboard?.registrations ?? [])
-      .filter(player => !onTeam.has(player.userId))
+      .filter(player => !player.waitlisted && !onTeam.has(player.userId))
       .map(player => ({ userId: player.userId, displayName: player.displayName }));
   }
 

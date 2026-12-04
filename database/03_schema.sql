@@ -109,6 +109,8 @@ CREATE TABLE event (
     long_drive_entry_fee    NUMERIC(10,2) NOT NULL DEFAULT 0,
     handicap_allowance      NUMERIC(5,1) NOT NULL DEFAULT 100,
     scoring_enabled         BOOLEAN NOT NULL DEFAULT FALSE,
+    -- Null means no cap. A number waitlists signups past it, in the order they were added.
+    field_size              INTEGER CHECK (field_size IS NULL OR field_size >= 1),
     deleted_at              TIMESTAMPTZ,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

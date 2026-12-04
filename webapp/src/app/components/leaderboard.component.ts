@@ -89,9 +89,11 @@ interface Board {
   firstRoundId: number | null;
   scoringEnabled?: boolean;
   inField?: boolean;
+  waitlisted?: boolean;
   viewerRole?: string | null;
   rows: BoardRow[];
   field?: Array<{ userId: number; name: string; photos: string[]; faces?: FaceSlot[] }>;
+  waitlist?: Array<{ userId: number; name: string; order: number; photos: string[]; faces?: FaceSlot[] }>;
   winners?: Array<{ place: number; name: string; photos: string[]; faces?: FaceSlot[] }>;
   closestToPin?: { name: string; photos: string[]; faces?: FaceSlot[] } | null;
   sideGames?: Array<{ label: string; name: string }>;
@@ -135,6 +137,10 @@ export class LeaderboardComponent implements OnInit, OnDestroy {
 
   get field(): Array<{ userId: number; name: string; photos: string[]; faces?: FaceSlot[] }> {
     return this.board?.field ?? [];
+  }
+
+  get waitlist(): Array<{ userId: number; name: string; order: number; photos: string[]; faces?: FaceSlot[] }> {
+    return this.board?.waitlist ?? [];
   }
 
   memberIds(name: string): number[] {

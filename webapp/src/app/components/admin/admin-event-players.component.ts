@@ -1,6 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { Registration } from '../../models/dashboard';
+import { waitlistNotice } from '../../models/waitlist';
 import { formatHandicapIndex } from '../../models/handicap';
 import { ShellComponent } from '../../ui/shell.component';
 import { AdminEventScreen } from './admin-event-screen';
@@ -22,6 +23,8 @@ export class AdminEventPlayersComponent extends AdminEventScreen implements OnIn
   readonly formatIndex = formatHandicapIndex;
 
   async ngOnInit(): Promise<void> {
+    const arrived = history.state?.notice;
+    if (typeof arrived === 'string' && arrived) this.notice = arrived;
     await this.load();
     if (this.dashboard && this.dashboard.role !== 'organizer' && this.dashboard.role !== 'collector') {
       await this.router.navigate(['/events', this.eventId]);
@@ -87,17 +90,39 @@ export class AdminEventPlayersComponent extends AdminEventScreen implements OnIn
     void this.router.navigate(['/admin/events', this.eventId, 'players', 'add']);
   }
 
+  sections(): Array<{ label: string; players: Registration[] }> {
+    const players = [...(this.dashboard?.registrations ?? [])].sort(
+      (a, b) => (a.signupOrder ?? 0) - (b.signupOrder ?? 0)
+    );
+    const field = players.filter(player => !player.waitlisted);
+    const waiting = players.filter(player => player.waitlisted);
+    const size = this.dashboard?.event.fieldSize;
+    if (size == null && waiting.length === 0) return [{ label: '', players: field }];
+    const sections: Array<{ label: string; players: Registration[] }> = [];
+    if (field.length > 0) {
+      const count = size == null ? `${field.length}` : `${field.length} of ${size}`;
+      sections.push({ label: `Field · ${count}`, players: field });
+    }
+    if (waiting.length > 0) sections.push({ label: `Waitlist · ${waiting.length}`, players: waiting });
+    return sections;
+  }
+
   isGuest(player: Registration): boolean {
     return !(this.dashboard?.leagueMembers ?? []).some(member => member.userId === player.userId);
   }
 
   async remove(player: Registration): Promise<void> {
     if (!window.confirm(`Take ${player.displayName} off this event? Their account stays. Scores posted for them on this event are removed.`)) return;
-    await this.run(() => this.api.put('group', {
-      action: 'dropPlayer',
-      eventId: this.eventId,
-      userId: player.userId,
-    }));
+    let promoted = '';
+    await this.run(async () => {
+      const result = await this.api.put<{ promoted: { displayName: string } | null }>('group', {
+        action: 'dropPlayer',
+        eventId: this.eventId,
+        userId: player.userId,
+      });
+      promoted = result.promoted?.displayName ?? '';
+    });
+    if (promoted) this.notice = waitlistNotice([promoted], []);
   }
 
   async addToLeague(player: Registration): Promise<void> {

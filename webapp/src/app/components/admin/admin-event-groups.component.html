@@ -11,6 +11,7 @@
         }
       </p>
 
+      @if (notice) { <p class="page-note">{{ notice }}</p> }
       <p class="section-label">Bench</p>
       <div class="card sheet-block">
         @if (benchPlayers.length === 0 && benchTeams.length === 0) {

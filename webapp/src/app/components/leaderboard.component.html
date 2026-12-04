@@ -224,6 +224,22 @@
           }
         </div>
       }
+      @if (!board.scoringEnabled && waitlist.length > 0) {
+        <p class="section-label">Waitlist · {{ waitlist.length }}</p>
+        <div class="card">
+          @for (player of waitlist; track player.userId) {
+            <div class="row row-static">
+              <span class="face-slot">
+                <app-face [faces]="player.faces" [urls]="player.photos" [name]="player.name"></app-face>
+              </span>
+              <span class="row-body">
+                <span class="row-title">{{ player.name }}</span>
+                <span class="row-meta">Waitlist #{{ player.order }}</span>
+              </span>
+            </div>
+          }
+        </div>
+      }
 
       @if (sideGames.length > 0) {
         <p class="section-label">Side games</p>

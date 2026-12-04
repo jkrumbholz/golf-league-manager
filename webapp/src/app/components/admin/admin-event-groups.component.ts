@@ -26,6 +26,7 @@ export class AdminEventGroupsComponent extends AdminEventScreen implements OnIni
   guestFirst = '';
   guestLast = '';
   guestIndex = '';
+  notice = '';
 
   async ngOnInit(): Promise<void> {
     await this.load();
@@ -55,7 +56,7 @@ export class AdminEventGroupsComponent extends AdminEventScreen implements OnIni
   get benchPlayers(): Registration[] {
     if (this.teamFormat) return [];
     const seated = new Set(this.groups.flatMap(group => group.members.map(member => member.userId).filter((id): id is number => id != null)));
-    return (this.dashboard?.registrations ?? []).filter(player => !seated.has(player.userId));
+    return (this.dashboard?.registrations ?? []).filter(player => !player.waitlisted && !seated.has(player.userId));
   }
 
   get benchTeams(): Team[] {
@@ -259,13 +260,18 @@ export class AdminEventGroupsComponent extends AdminEventScreen implements OnIni
       this.error = 'Enter a handicap from 0 to 54, or a plus index up to +10';
       return;
     }
-    await this.run(() => this.api.put('group', {
-      action: 'addGuest',
-      eventId: this.eventId,
-      firstName: this.guestFirst,
-      lastName: this.guestLast,
-      handicapIndex,
-    }));
+    let waiting = '';
+    await this.run(async () => {
+      const result = await this.api.put<{ waitlisted?: boolean; displayName?: string }>('group', {
+        action: 'addGuest',
+        eventId: this.eventId,
+        firstName: this.guestFirst,
+        lastName: this.guestLast,
+        handicapIndex,
+      });
+      if (result.waitlisted && result.displayName) waiting = result.displayName;
+    });
+    if (waiting) this.notice = `${waiting} is on the waitlist.`;
     if (!this.error) {
       this.addingGuest = false;
       this.guestFirst = '';
