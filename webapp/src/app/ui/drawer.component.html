@@ -6,6 +6,7 @@
       <span>Signed in as {{ auth.user()?.displayName }}</span>
     </div>
     <a routerLink="/leagues" (click)="close()">My leagues</a>
+    <a routerLink="/games" (click)="close()">Pick Up Games</a>
     @if (organizer) {
       <div class="drawer-label">Organizer</div>
       <div class="drawer-split">

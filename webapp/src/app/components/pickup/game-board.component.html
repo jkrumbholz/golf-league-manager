@@ -1,0 +1,155 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="back" action="menu" [title]="detail?.game?.name || 'Leaderboard'" [backTo]="['/games', gameId]"></app-shell>
+
+    @if (detail) {
+      <p class="section-label">{{ detail.game.formatLabel }}</p>
+
+      @if (!detail.game.courseReady) {
+        <p class="page-note">Save the course before this round can be scored.</p>
+      } @else if (matchPlay) {
+        @if (detail.match?.notice; as matchNotice) {
+          <p class="page-note">{{ matchNotice }}</p>
+        }
+        @if (match) {
+          @if (match.matchComplete && match.finalResult) {
+            <p class="match-final" [class.match-halved]="match.finalResult === 'A/S'">
+              @if (match.finalResult === 'A/S') {
+                Match halved — A/S
+              } @else if (match.team1.winner) {
+                {{ match.team1.name }} wins {{ match.finalResult }}
+              } @else if (match.team2.winner) {
+                {{ match.team2.name }} wins {{ match.finalResult }}
+              } @else {
+                {{ match.finalResult }}
+              }
+            </p>
+          }
+
+          <div class="match-board">
+            <section class="match-side" [class.match-winner]="match.team1.winner">
+              <div class="match-side-head">
+                <span class="face-slot">
+                  <app-face [faces]="match.team1.faces" [name]="match.team1.name"></app-face>
+                </span>
+                <div>
+                  <p class="match-team-name">{{ match.team1.name }}</p>
+                  <p class="match-team-meta">{{ match.team1.holesWon }} hole{{ match.team1.holesWon === 1 ? '' : 's' }}</p>
+                </div>
+                @if (match.team1.position) {
+                  <span class="match-badge" [class.match-badge-lead]="match.team1.position !== 'A/S'">{{ match.team1.position }}</span>
+                } @else if (match.status === 'not_started') {
+                  <span class="match-badge">–</span>
+                }
+              </div>
+            </section>
+
+            <section class="match-side" [class.match-winner]="match.team2.winner">
+              <div class="match-side-head">
+                <span class="face-slot">
+                  <app-face [faces]="match.team2.faces" [name]="match.team2.name"></app-face>
+                </span>
+                <div>
+                  <p class="match-team-name">{{ match.team2.name }}</p>
+                  <p class="match-team-meta">{{ match.team2.holesWon }} hole{{ match.team2.holesWon === 1 ? '' : 's' }}</p>
+                </div>
+                @if (match.team2.position) {
+                  <span class="match-badge" [class.match-badge-lead]="match.team2.position !== 'A/S'">{{ match.team2.position }}</span>
+                } @else if (match.status === 'not_started') {
+                  <span class="match-badge">–</span>
+                }
+              </div>
+            </section>
+          </div>
+
+          <p class="match-progress">
+            {{ match.team1.name }}: {{ match.team1HolesWon }}
+            · {{ match.team2.name }}: {{ match.team2HolesWon }}
+            · Halved: {{ match.holesHalved }}
+          </p>
+
+          @if (completedMatchHoles.length > 0) {
+            <div class="card match-holes">
+              @for (hole of completedMatchHoles; track hole.sequence) {
+                <div class="match-hole-row" [class.match-hole-post]="hole.isPostMatch">
+                  <span class="match-hole-num">{{ holeNumber(hole) }}</span>
+                  <span class="match-hole-result">{{ holeResultLabel(hole.result) }}</span>
+                  <span class="match-hole-nets">
+                    {{ hole.team1BestNet ?? '–' }} – {{ hole.team2BestNet ?? '–' }}
+                  </span>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="page-note">Scores are in, but a hole counts only after every player on both teams has posted.</p>
+          }
+        } @else if (!detail.match?.notice) {
+          <p class="page-note">No match to show yet.</p>
+        }
+      } @else if (detail.leaderboard.length === 0) {
+        <p class="page-note">No one is on the card yet.</p>
+      } @else {
+        <div class="card">
+          @for (row of detail.leaderboard; track row.competitorId) {
+            <div class="lb-item">
+              <button type="button" class="lb-row lb-expandable" [class.row-highlight]="isMe(row)" (click)="toggle(row)">
+                <span class="lb-rank">{{ row.rank }}</span>
+                <span class="lb-name">
+                  <span class="face-slot">
+                    <app-face [faces]="row.faces" [name]="row.name"></app-face>
+                  </span>
+                  <span class="lb-name-text">{{ row.name }}</span>
+                </span>
+                <span class="lb-topar" [class.lb-ns]="noScore(row)">{{ scoreLabel(row) }}</span>
+                <span class="lb-hole">{{ holeLabel(row) }}</span>
+              </button>
+              @if (isOpen(row)) {
+                <div class="lb-detail">
+                  <p class="lb-detail-name">{{ row.detailName }}</p>
+                  @if (row.keeps) {
+                    <div class="lb-keeps" [class.lb-keeps-any]="row.keeps.length === 1">
+                      @for (item of row.keeps; track item.par) {
+                        <div class="keep-stat" [class.keep-done]="item.kept >= item.need">
+                          <span class="keep-par">{{ item.par ? 'Par ' + item.par : 'Holes' }}</span>
+                          <span class="keep-count">{{ item.kept }} of {{ item.need }} kept</span>
+                          <span class="keep-discard">{{ item.discarded }} discarded</span>
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (row.card.length === 0) {
+                    <p class="lb-card-empty">No holes yet.</p>
+                  } @else {
+                    <div class="lb-card">
+                      @for (hole of row.card; track hole.sequence) {
+                        <div class="lb-card-row">
+                          <span class="lb-card-hole">{{ hole.hole }}</span>
+                          <span class="lb-card-meta">Par {{ hole.par }}</span>
+                          @if (teamCard(row)) {
+                            <span class="lb-card-score">
+                              @for (player of hole.players; track player.name) {
+                                <span>{{ player.name }} {{ player.gross ?? '–' }}</span>
+                              }
+                            </span>
+                          } @else {
+                            <span class="lb-card-score">{{ grossText(hole) }}</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @if (detail.game.courseReady) {
+        <a class="btn-primary" [routerLink]="['/games', gameId, 'score']">Enter scores</a>
+      }
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>

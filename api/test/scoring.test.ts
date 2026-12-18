@@ -492,6 +492,59 @@ describe("ocean's 6", () => {
   });
 });
 
+describe("ocean's 11", () => {
+  const card: HoleSetup[] = Array.from({ length: 18 }, (_, index) => ({
+    sequence: index + 1,
+    par: index % 5 === 0 ? 3 : index % 4 === 0 ? 5 : 4,
+    strokeIndex: index + 1,
+    displayHoleNumber: index + 1,
+    defaultLadderOrder: 1,
+  }));
+  const player = [{ userId: 1, displayName: 'Ann A', handicapIndex: 0, teamId: null }];
+
+  test('counts any 11 kept holes and ignores discarded scores', () => {
+    const grosses = card.map(hole => ({
+      sequence: hole.sequence,
+      userId: 1,
+      teamId: null,
+      gross: hole.sequence <= 11 ? 4 : 7,
+      kept: hole.sequence <= 11,
+    }));
+    const [result] = scoreRound('oceans_11', card, [{ ladderOrder: 1, name: 'White', hexColorCode: null }], player, [], grosses);
+    const [row] = combineRounds([[result]], 'oceans_11');
+    expect(result.thru).toBe(11);
+    expect(result.total).toBe(44);
+    expect(row.lastHole).toBe(18);
+    expect(row.keeps).toEqual([{ par: 0, need: 11, kept: 11, discarded: 7 }]);
+    expect(result.holes[11].countingScore).toBeNull();
+    expect(result.holes[11].complete).toBe(true);
+  });
+
+  test('lets a player keep mixed pars and blocks a twelfth keep', () => {
+    const keptEleven = card.slice(0, 11).map(hole => ({
+      sequence: hole.sequence, userId: 1, teamId: null, gross: 4, kept: true as boolean | null,
+    }));
+    expect(keepQuotaError(card, keptEleven, 1, 12, true, 'oceans_11')).toMatch(/11 holes/);
+    expect(keepQuotaError(card, keptEleven, 1, 12, false, 'oceans_11')).toBeNull();
+    expect(keepQuotaError(card, [
+      { sequence: 1, userId: 1, teamId: null, gross: 3, kept: true },
+      { sequence: 2, userId: 1, teamId: null, gross: 5, kept: true },
+    ], 1, 3, true, 'oceans_11')).toBeNull();
+  });
+
+  test('blocks discarding when fewer than 11 holes would remain available', () => {
+    const sevenOut = card.slice(0, 7).map(hole => ({
+      sequence: hole.sequence, userId: 1, teamId: null, gross: 5, kept: false as boolean | null,
+    }));
+    expect(keepQuotaError(card, sevenOut, 1, 8, false, 'oceans_11')).toMatch(/keep 11 holes/);
+
+    const sixOut = card.slice(0, 6).map(hole => ({
+      sequence: hole.sequence, userId: 1, teamId: null, gross: 5, kept: false as boolean | null,
+    }));
+    expect(keepQuotaError(card, sixOut, 1, 7, false, 'oceans_11')).toBeNull();
+  });
+});
+
 describe('tee groups', () => {
   test('puts a foursome on one card', () => {
     const players = [1, 2].map(userId => ({ userId, displayName: `P${userId}`, handicapIndex: 0, teamId: null }));

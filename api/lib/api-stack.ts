@@ -41,6 +41,8 @@ export class ApiStack extends cdk.Stack {
     apiUtil.createApi(api, env, 'golfleague-dashboard', 'dashboard.ts', 'dashboard', ['POST']);
     apiUtil.createApi(api, env, 'golfleague-payout', 'payout.ts', 'payout', ['PUT', 'DELETE']);
     apiUtil.createApi(api, env, 'golfleague-sidegame', 'sidegame.ts', 'sidegame', ['PUT']);
+    apiUtil.createApi(api, env, 'golfleague-games', 'games.ts', 'games', ['POST']);
+    apiUtil.createApi(api, env, 'golfleague-game', 'game.ts', 'game', ['POST', 'PUT']);
 
     const imagesBucket = `${env}-golfleague-krummy-net-images`;
     const imageBaseUrl = env === 'prod'

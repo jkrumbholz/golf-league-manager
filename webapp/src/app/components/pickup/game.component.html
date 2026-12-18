@@ -1,0 +1,94 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="back" action="menu" [title]="detail?.game?.name || 'Game'" [backTo]="['/games']"></app-shell>
+
+    @if (detail) {
+      <p class="section-label">{{ meta() }}</p>
+
+      <div class="card">
+        @if (host) {
+          <a class="row" [routerLink]="['/games', gameId, 'edit']">
+            <span class="row-body">
+              <span class="row-title">Game details</span>
+              <span class="row-meta">{{ detail.game.formatLabel }} · {{ courses.shortDate(detail.game.playDate) }}</span>
+            </span>
+            <span class="chevron">&#8250;</span>
+          </a>
+
+          <a class="row" [routerLink]="['/games', gameId, 'course']">
+            <span class="row-body">
+              <span class="row-title">Course</span>
+              <span class="row-meta">{{ courseSummary() }}</span>
+            </span>
+            <span class="chevron">&#8250;</span>
+          </a>
+        } @else {
+          <div class="row row-static">
+            <span class="row-body">
+              <span class="row-title">Course</span>
+              <span class="row-meta">{{ courseSummary() }}</span>
+            </span>
+          </div>
+        }
+
+        <a class="row" [routerLink]="['/games', gameId, 'players']">
+          <span class="row-body">
+            <span class="row-title">Players</span>
+            <span class="row-meta">{{ playerSummary() }}</span>
+          </span>
+          <span class="chevron">&#8250;</span>
+        </a>
+
+        @if (detail.game.teamFormat) {
+          <a class="row" [routerLink]="['/games', gameId, 'teams']">
+            <span class="row-body">
+              <span class="row-title">Teams</span>
+              <span class="row-meta">{{ teamSummary() }}</span>
+            </span>
+            <span class="chevron">&#8250;</span>
+          </a>
+        }
+
+        @if (needsGroups()) {
+          <a class="row" [routerLink]="['/games', gameId, 'groups']">
+            <span class="row-body">
+              <span class="row-title">Groups</span>
+              <span class="row-meta">{{ groupSummary() }}</span>
+            </span>
+            <span class="chevron">&#8250;</span>
+          </a>
+        }
+
+        @if (detail.game.courseReady) {
+          <a class="row" [routerLink]="['/games', gameId, 'card']">
+            <span class="row-body">
+              <span class="row-title">Scorecard</span>
+              <span class="row-meta">Holes and strokes</span>
+            </span>
+            <span class="chevron">&#8250;</span>
+          </a>
+        }
+
+        <a class="row" [routerLink]="['/games', gameId, 'board']">
+          <span class="row-body">
+            <span class="row-title">Leaderboard</span>
+            <span class="row-meta">{{ detail.leaderboard.length ? 'See the round' : 'No scores yet' }}</span>
+          </span>
+          <span class="chevron">&#8250;</span>
+        </a>
+      </div>
+
+      @if (detail.game.courseReady) {
+        <a class="btn-primary" [routerLink]="['/games', gameId, 'score']">Enter scores</a>
+      } @else if (host) {
+        <p class="page-note">Save the course before anyone can enter scores.</p>
+      }
+
+      @if (host) {
+        <button class="btn-secondary btn-danger btn-wide btn-delete-game" type="button" [disabled]="busy" (click)="remove()">Delete game</button>
+      }
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>

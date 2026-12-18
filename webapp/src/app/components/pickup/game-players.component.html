@@ -1,0 +1,129 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="back" action="menu" title="Players" [backTo]="['/games', gameId]"></app-shell>
+
+    @if (detail) {
+      @if (detail.players.length === 0) {
+        <p class="page-note">No one is on the card yet.</p>
+      } @else {
+        <div class="card">
+          @for (player of detail.players; track player.playerId) {
+            <div class="row row-static">
+              <span class="face-slot">
+                <app-face [urls]="[player.photo]" [name]="player.displayName"></app-face>
+              </span>
+              <span class="row-body">
+                <span class="row-title">{{ player.displayName }}</span>
+                <span class="row-meta">
+                  {{ handicapText(player.handicapIndex) }}
+                  @if (player.guest) { · Guest }
+                  @if (isMe(player.playerId)) { · You }
+                </span>
+              </span>
+              @if (host && player.userId != null && !isMe(player.playerId)) {
+                <button class="icon-button star-button" type="button" [class.on]="isFavorite(player.userId)" [disabled]="busy" [attr.aria-label]="isFavorite(player.userId) ? 'Remove favorite' : 'Favorite'" (click)="markFavorite(player.userId, !isFavorite(player.userId))">{{ isFavorite(player.userId) ? '★' : '☆' }}</button>
+              }
+              @if (host) {
+                <button class="btn-quiet" type="button" [disabled]="busy" (click)="remove(player.playerId, player.displayName)">Remove</button>
+              } @else if (isMe(player.playerId)) {
+                <button class="btn-quiet" type="button" [disabled]="busy" (click)="leave()">Leave</button>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @if (host) {
+        <nav class="tabs tabs-scroll">
+          <button class="tab" type="button" [class.tab-active]="tab === 'favorites'" (click)="tab = 'favorites'">Favorites</button>
+          <button class="tab" type="button" [class.tab-active]="tab === 'players'" (click)="tab = 'players'">Player List</button>
+          <button class="tab" type="button" [class.tab-active]="tab === 'guest'" (click)="tab = 'guest'">Add Guest</button>
+        </nav>
+
+        @if (tab === 'favorites') {
+          @if (favorites.length === 0) {
+            <p class="page-note">Star someone on the Player List to keep your usual group here.</p>
+          } @else {
+            @if (favoritesToAdd.length > 0) {
+              <button class="btn-secondary btn-wide btn-above-card" type="button" [disabled]="busy" (click)="addAllFavorites()">Add all favorites</button>
+            }
+            <div class="card">
+              @for (favorite of favorites; track favorite.userId) {
+                <div class="row row-static">
+                  <span class="face-slot">
+                    <app-face [urls]="[favorite.photo]" [name]="favorite.displayName"></app-face>
+                  </span>
+                  <span class="row-body">
+                    <span class="row-title">{{ favorite.displayName }}</span>
+                    <span class="row-meta">
+                      {{ handicapText(favorite.handicapIndex) }}
+                      @if (inGame(favorite.userId)) { · On the card }
+                    </span>
+                  </span>
+                  <span class="row-actions">
+                    <button class="icon-button star-button on" type="button" [disabled]="busy" aria-label="Remove favorite" (click)="markFavorite(favorite.userId, false)">★</button>
+                    @if (!inGame(favorite.userId)) {
+                      <button class="icon-button" type="button" [disabled]="busy" aria-label="Add" (click)="addUser(favorite.userId)">+</button>
+                    }
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        }
+
+        @if (tab === 'players') {
+          @if (leagues.length === 0) {
+            <p class="page-note">Players from your leagues show up here.</p>
+          }
+          @for (league of leagues; track league.leagueId) {
+            <p class="section-label">{{ league.name }}</p>
+            <div class="card">
+              @for (player of league.players; track player.userId) {
+                <div class="row row-static">
+                  <span class="face-slot">
+                    <app-face [urls]="[player.photo]" [name]="player.displayName"></app-face>
+                  </span>
+                  <span class="row-body">
+                    <span class="row-title">{{ player.displayName }}</span>
+                    <span class="row-meta">
+                      {{ handicapText(player.handicapIndex) }}
+                      @if (inGame(player.userId)) { · On the card }
+                    </span>
+                  </span>
+                  <span class="row-actions">
+                    <button class="icon-button star-button" type="button" [class.on]="isFavorite(player.userId)" [disabled]="busy" [attr.aria-label]="isFavorite(player.userId) ? 'Remove favorite' : 'Favorite'" (click)="markFavorite(player.userId, !isFavorite(player.userId))">{{ isFavorite(player.userId) ? '★' : '☆' }}</button>
+                    @if (!inGame(player.userId)) {
+                      <button class="icon-button" type="button" [disabled]="busy" aria-label="Add" (click)="addUser(player.userId)">+</button>
+                    }
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        }
+
+        @if (tab === 'guest') {
+          <p class="page-note">A guest has a name and a handicap. They cannot sign in.</p>
+          <form class="form" (ngSubmit)="addGuest()">
+            <label class="field">
+              <span class="field-label">First name</span>
+              <input name="firstName" [(ngModel)]="firstName" />
+            </label>
+            <label class="field">
+              <span class="field-label">Last name</span>
+              <input name="lastName" [(ngModel)]="lastName" />
+            </label>
+            <label class="field">
+              <span class="field-label">Handicap</span>
+              <input name="handicap" [(ngModel)]="handicap" placeholder="12.4 or +1.2" />
+            </label>
+            <button class="btn-primary" type="submit" [disabled]="busy">Add guest</button>
+          </form>
+        }
+      }
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>
