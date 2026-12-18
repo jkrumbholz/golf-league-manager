@@ -262,6 +262,158 @@ CREATE UNIQUE INDEX tee_group_member_team_idx
     ON tee_group_member (tee_group_id, team_id)
     WHERE team_id IS NOT NULL;
 
+-- A pick up game is one round outside league play. It has a host, not a season.
+-- Guests live on the game only. They are not app users and cannot sign in.
+-- Scores use the same formats as league play. The application passes pickup
+-- player ids into the scorer where league play passes user ids.
+CREATE TABLE pickup_game (
+    id                      SERIAL PRIMARY KEY,
+    host_user_id            INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    name                    TEXT NOT NULL,
+    play_date               DATE NOT NULL,
+    format                  TEXT NOT NULL CHECK (format IN (
+                                'stroke_play', 'best_ball', 'best_ball_match', 'oceans_6', 'oceans_11', 'scramble'
+                            )),
+    team_size               INTEGER NOT NULL DEFAULT 1 CHECK (team_size BETWEEN 1 AND 4),
+    handicap_allowance      NUMERIC(5,1) NOT NULL DEFAULT 100,
+    facility_id             INTEGER,
+    course_configuration_id INTEGER,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX pickup_game_host_idx ON pickup_game(host_user_id);
+CREATE INDEX pickup_game_play_date_idx ON pickup_game(play_date);
+
+CREATE TABLE pickup_round (
+    id             SERIAL PRIMARY KEY,
+    game_id        INTEGER NOT NULL UNIQUE REFERENCES pickup_game(id) ON DELETE CASCADE,
+    starting_hole  INTEGER
+);
+
+CREATE TABLE pickup_round_tee_set (
+    id                  SERIAL PRIMARY KEY,
+    round_id            INTEGER NOT NULL REFERENCES pickup_round(id) ON DELETE CASCADE,
+    platform_tee_set_id INTEGER NOT NULL,
+    name                TEXT NOT NULL,
+    hex_color_code      TEXT,
+    ladder_order        INTEGER NOT NULL,
+    UNIQUE (round_id, ladder_order),
+    UNIQUE (round_id, platform_tee_set_id)
+);
+
+CREATE TABLE pickup_round_hole (
+    id                      SERIAL PRIMARY KEY,
+    round_id                INTEGER NOT NULL REFERENCES pickup_round(id) ON DELETE CASCADE,
+    sequence                INTEGER NOT NULL,
+    platform_hole_id        INTEGER NOT NULL,
+    display_hole_number     INTEGER,
+    par                     INTEGER NOT NULL,
+    stroke_index            INTEGER,
+    default_tee_set_id      INTEGER REFERENCES pickup_round_tee_set(id),
+    UNIQUE (round_id, sequence)
+);
+
+CREATE TABLE pickup_player (
+    id              SERIAL PRIMARY KEY,
+    game_id         INTEGER NOT NULL REFERENCES pickup_game(id) ON DELETE CASCADE,
+    user_id         INTEGER REFERENCES app_user(id) ON DELETE CASCADE,
+    first_name      TEXT,
+    last_name       TEXT,
+    display_name    TEXT NOT NULL,
+    handicap_index  NUMERIC(4,1) NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT pickup_player_identity CHECK (
+        (user_id IS NOT NULL AND first_name IS NULL AND last_name IS NULL)
+        OR (user_id IS NULL AND first_name IS NOT NULL AND last_name IS NOT NULL)
+    )
+);
+
+CREATE INDEX pickup_player_game_idx ON pickup_player(game_id);
+
+CREATE UNIQUE INDEX pickup_player_user_idx
+    ON pickup_player (game_id, user_id)
+    WHERE user_id IS NOT NULL;
+
+CREATE TABLE pickup_team (
+    id          SERIAL PRIMARY KEY,
+    game_id     INTEGER NOT NULL REFERENCES pickup_game(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX pickup_team_game_idx ON pickup_team(game_id);
+
+-- A player is on at most one team. player_id is unique across every game
+-- because each pickup_player row already belongs to one game.
+CREATE TABLE pickup_team_member (
+    team_id   INTEGER NOT NULL REFERENCES pickup_team(id) ON DELETE CASCADE,
+    player_id INTEGER NOT NULL UNIQUE REFERENCES pickup_player(id) ON DELETE CASCADE,
+    PRIMARY KEY (team_id, player_id)
+);
+
+-- Several groups may play the same day. The application caps a group at 4 players.
+CREATE TABLE pickup_group (
+    id             SERIAL PRIMARY KEY,
+    game_id        INTEGER NOT NULL REFERENCES pickup_game(id) ON DELETE CASCADE,
+    tee_time       TIME,
+    starting_hole  INTEGER NOT NULL DEFAULT 1 CHECK (starting_hole >= 1),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX pickup_group_game_idx ON pickup_group(game_id);
+
+CREATE TABLE pickup_group_member (
+    id          SERIAL PRIMARY KEY,
+    group_id    INTEGER NOT NULL REFERENCES pickup_group(id) ON DELETE CASCADE,
+    player_id   INTEGER REFERENCES pickup_player(id) ON DELETE CASCADE,
+    team_id     INTEGER REFERENCES pickup_team(id) ON DELETE CASCADE,
+    CONSTRAINT pickup_group_member_owner CHECK (
+        (player_id IS NOT NULL AND team_id IS NULL)
+        OR (player_id IS NULL AND team_id IS NOT NULL)
+    )
+);
+
+CREATE UNIQUE INDEX pickup_group_member_player_idx
+    ON pickup_group_member (player_id)
+    WHERE player_id IS NOT NULL;
+
+CREATE UNIQUE INDEX pickup_group_member_team_idx
+    ON pickup_group_member (team_id)
+    WHERE team_id IS NOT NULL;
+
+CREATE TABLE pickup_score (
+    id                  SERIAL PRIMARY KEY,
+    round_id            INTEGER NOT NULL REFERENCES pickup_round(id) ON DELETE CASCADE,
+    sequence            INTEGER NOT NULL,
+    player_id           INTEGER REFERENCES pickup_player(id) ON DELETE CASCADE,
+    team_id             INTEGER REFERENCES pickup_team(id) ON DELETE CASCADE,
+    gross               INTEGER,
+    kept                BOOLEAN,
+    updated_by_user_id  INTEGER REFERENCES app_user(id) ON DELETE SET NULL,
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT pickup_score_owner CHECK (
+        (player_id IS NOT NULL AND team_id IS NULL)
+        OR (player_id IS NULL AND team_id IS NOT NULL)
+    )
+);
+
+CREATE UNIQUE INDEX pickup_score_player_hole_idx
+    ON pickup_score (round_id, sequence, player_id)
+    WHERE player_id IS NOT NULL;
+
+CREATE UNIQUE INDEX pickup_score_team_hole_idx
+    ON pickup_score (round_id, sequence, team_id)
+    WHERE team_id IS NOT NULL;
+
+-- People the user adds often. Guests are not favorites, because a guest is not an account.
+CREATE TABLE pickup_favorite (
+    user_id           INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    favorite_user_id  INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, favorite_user_id),
+    CHECK (user_id <> favorite_user_id)
+);
+
 -- Tables above are created by whoever runs this file. Grant that data to the
 -- application role for the database you are connected to.
 DO $$

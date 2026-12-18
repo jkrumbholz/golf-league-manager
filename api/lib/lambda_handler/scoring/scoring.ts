@@ -1,11 +1,13 @@
 export type EventFormat =
   | 'stroke_play'
   | 'best_ball'
+  | 'best_ball_match'
   | 'high_ball'
   | 'vegas'
   | 'up_and_back'
   | 'vegas_up_and_back'
   | 'oceans_6'
+  | 'oceans_11'
   | 'scramble'
   | 'alternate_shot'
   | 'low_high_total';
@@ -13,24 +15,32 @@ export type EventFormat =
 export const FORMAT_LABELS: Record<EventFormat, string> = {
   stroke_play: 'Stroke Play (net)',
   best_ball: 'Best Ball',
+  best_ball_match: 'Best Ball (Match Play)',
   high_ball: 'High Ball',
   vegas: 'Vegas',
   up_and_back: 'Team Up & Back',
   vegas_up_and_back: 'Vegas Up & Back',
   oceans_6: "Ocean's 6",
+  oceans_11: "Ocean's 11",
   scramble: 'Scramble',
   alternate_shot: 'Alternate Shot',
   low_high_total: 'Low / High / Combo',
 };
 
 const OCEANS_QUOTA: Record<number, number> = { 3: 1, 4: 4, 5: 1 };
+export const OCEANS_11_KEEP = 11;
+export const OCEANS_11_HOLES = 18;
 
 export function isKnownFormat(value: string): value is EventFormat {
   return Object.prototype.hasOwnProperty.call(FORMAT_LABELS, value);
 }
 
+export function isKeepFormat(format: EventFormat): boolean {
+  return format === 'oceans_6' || format === 'oceans_11';
+}
+
 export function isTeamFormat(format: EventFormat): boolean {
-  return format !== 'stroke_play' && format !== 'oceans_6';
+  return format !== 'stroke_play' && !isKeepFormat(format);
 }
 
 export function isTeamGrossFormat(format: EventFormat): boolean {
@@ -42,8 +52,14 @@ export function usesRunningTee(format: EventFormat): boolean {
 }
 
 export function fixedTeamSize(format: EventFormat): number | null {
-  if (format === 'stroke_play' || format === 'oceans_6') return 1;
-  if (format === 'vegas' || format === 'vegas_up_and_back' || format === 'alternate_shot' || format === 'low_high_total') return 2;
+  if (format === 'stroke_play' || isKeepFormat(format)) return 1;
+  if (
+    format === 'vegas'
+    || format === 'vegas_up_and_back'
+    || format === 'alternate_shot'
+    || format === 'low_high_total'
+    || format === 'best_ball_match'
+  ) return 2;
   return null;
 }
 
@@ -285,12 +301,15 @@ export function keepQuotaError(
   grosses: HoleGross[],
   userId: number,
   sequence: number,
-  kept: boolean | null
+  kept: boolean | null,
+  format: EventFormat = 'oceans_6'
 ): string | null {
   if (kept == null) return null;
 
   const hole = holes.find(item => item.sequence === sequence);
   if (!hole) return 'Hole not found';
+  if (format === 'oceans_11') return oceans11KeepError(holes, grosses, userId, sequence, kept);
+
   const quota = OCEANS_QUOTA[hole.par];
   if (!quota) return "Ocean's 6 only counts par 3s, par 4s, and par 5s";
 
@@ -319,6 +338,30 @@ export function keepQuotaError(
   if (hole.par === 3) return 'You have to keep one par 3';
   if (hole.par === 5) return 'You have to keep one par 5';
   return 'You have to keep four par 4s';
+}
+
+function oceans11KeepError(
+  holes: HoleSetup[],
+  grosses: HoleGross[],
+  userId: number,
+  sequence: number,
+  kept: boolean
+): string | null {
+  if (kept) {
+    const alreadyKept = grosses.filter(score =>
+      score.userId === userId && score.sequence !== sequence && score.kept === true
+    ).length;
+    if (alreadyKept >= OCEANS_11_KEEP) return 'You already kept 11 holes';
+    return null;
+  }
+
+  const stillAvailable = holes.filter(other => {
+    if (other.sequence === sequence) return false;
+    const score = grosses.find(item => item.userId === userId && item.sequence === other.sequence);
+    return score?.kept !== false;
+  }).length;
+  if (stillAvailable >= OCEANS_11_KEEP) return null;
+  return 'You have to keep 11 holes';
 }
 
 /**
@@ -379,14 +422,14 @@ export function scoreRound(
 
 export function combineRounds(rounds: CompetitorTotal[][], format?: EventFormat): LeaderboardRow[] {
   const byId = new Map<number, LeaderboardRow>();
-  const quota = format ? keepQuota(format) : null;
+  const keepFormat = format && isKeepFormat(format) ? format : null;
 
   rounds.forEach(round => {
     round.forEach(competitor => {
       const existing = byId.get(competitor.id);
       const lastHole = lastCompletedHole(competitor.holes);
       const finished = cardFinished(competitor.holes);
-      const keeps = quota ? summarizeKeeps(competitor.holes, quota) : null;
+      const keeps = keepFormat ? summarizeKeeps(competitor.holes, keepFormat) : null;
       const card = scorecardHoles(competitor.holes);
       if (!existing) {
         byId.set(competitor.id, {
@@ -502,8 +545,8 @@ function scorePlayer(
     const received = strokes.get(hole.sequence) ?? 0;
     const net = gross?.gross == null ? null : gross.gross - received;
     const kept = gross?.kept ?? null;
-    const counts = format === 'oceans_6' ? kept === true && net !== null : net !== null;
-    const decided = format !== 'oceans_6' || kept !== null;
+    const counts = isKeepFormat(format) ? kept === true && net !== null : net !== null;
+    const decided = !isKeepFormat(format) || kept !== null;
     const tee = teeByOrder(ladder, hole.defaultLadderOrder);
 
     if (counts && net !== null) {
@@ -605,7 +648,7 @@ function scoreTeam(
         relative = phase === 'both';
         standing = relative ? countingScore - hole.par * 2 : countingScore - hole.par;
         toParSum += standing;
-      } else if (format === 'best_ball') countingScore = Math.min(...nets);
+      } else if (format === 'best_ball' || format === 'best_ball_match') countingScore = Math.min(...nets);
       else if (format === 'high_ball') countingScore = Math.max(...nets);
       else if (isVegasFormat(format)) countingScore = vegasHoleScore(nets[0], nets[1], hole.par);
       else if (format === 'up_and_back') countingScore = nets.reduce((sum, net) => sum + net, 0);
@@ -719,7 +762,16 @@ export function keepQuota(format: EventFormat): Record<number, number> | null {
   return null;
 }
 
-function summarizeKeeps(holes: HoleView[], quota: Record<number, number>): KeepProgress[] {
+function summarizeKeeps(holes: HoleView[], format: EventFormat): KeepProgress[] {
+  if (format === 'oceans_11') {
+    return [{
+      par: 0,
+      need: OCEANS_11_KEEP,
+      kept: holes.filter(hole => hole.lines.some(line => line.kept === true)).length,
+      discarded: holes.filter(hole => hole.lines.some(line => line.kept === false)).length,
+    }];
+  }
+  const quota = keepQuota(format) ?? {};
   return Object.keys(quota).map(Number).sort((a, b) => a - b).map(par => ({
     par,
     need: quota[par],

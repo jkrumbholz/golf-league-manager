@@ -1,0 +1,74 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="back" action="menu" title="Teams" [backTo]="['/games', gameId]"></app-shell>
+
+    @if (detail && !detail.game.teamFormat) {
+      <p class="page-note">This format does not use teams.</p>
+    }
+
+    @if (detail && detail.game.teamFormat) {
+      @if (detail.players.length === 0) {
+        <p class="page-note">Add players before building teams.</p>
+      } @else {
+        <p class="page-note">
+          {{ teamsNeeded }} team{{ teamsNeeded === 1 ? '' : 's' }} of {{ teamSize }}.
+          @if (host) {
+            Tap an Open slot, then tap a player below to fill it. The yellow Filling mark shows which team is next.
+          }
+        </p>
+
+        @for (card of cards; track card.key; let index = $index) {
+          <div class="card" [class.team-card-active]="host && targetIndex === index && card.members.length < teamSize">
+            <div class="row row-static">
+              <span class="row-body">
+                <span class="row-title">{{ card.name }}</span>
+                <span class="row-meta">{{ card.members.length }} of {{ teamSize }}</span>
+              </span>
+              @if (host && targetIndex === index && card.members.length < teamSize) {
+                <span class="pill">Filling</span>
+              }
+            </div>
+            <div class="team-slots">
+              @for (member of card.members; track member.playerId) {
+                @if (host && card.teamId != null) {
+                  <button class="team-slot team-slot-filled" type="button" [disabled]="busy" (click)="drop(card.teamId, member.playerId)">
+                    {{ member.displayName }} &#10005;
+                  </button>
+                } @else {
+                  <span class="team-slot team-slot-filled">{{ member.displayName }}</span>
+                }
+              }
+              @for (slot of openSlots(card); track slot) {
+                @if (host) {
+                  <button class="team-slot team-slot-open" type="button" [class.on]="targetIndex === index" [disabled]="busy" (click)="select(index)">
+                    Open
+                  </button>
+                } @else {
+                  <span class="team-slot team-slot-open">Open</span>
+                }
+              }
+            </div>
+          </div>
+        }
+
+        @if (host) {
+          <p class="section-label">Players</p>
+          @if (unassigned.length === 0) {
+            <p class="page-note">Everyone is on a team.</p>
+          } @else {
+            <div class="card">
+              @for (player of unassigned; track player.playerId) {
+                <button class="row" type="button" [disabled]="busy" (click)="take(player.playerId)">
+                  <span class="row-body"><span class="row-title">{{ player.displayName }}</span></span>
+                  <span class="chevron">+</span>
+                </button>
+              }
+            </div>
+          }
+        }
+      }
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>

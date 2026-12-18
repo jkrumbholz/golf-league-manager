@@ -1,0 +1,87 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="back" action="menu" title="Scorecard" [backTo]="['/games', gameId]"></app-shell>
+
+    @if (detail && card) {
+      <p class="section-label">{{ detail.game.name }} · {{ detail.game.formatLabel }}</p>
+
+      @if (card.match?.finalResult; as finalResult) {
+        <p class="match-final" [class.match-halved]="finalResult === 'A/S'">
+          @if (finalResult === 'A/S') {
+            Match halved — A/S
+          } @else {
+            Match over: {{ finalResult }}
+          }
+        </p>
+      }
+      @if (card.match) {
+        <p class="match-progress">
+          {{ card.match.team1Name }}: {{ card.match.team1HolesWon }}
+          · {{ card.match.team2Name }}: {{ card.match.team2HolesWon }}
+          · Halved: {{ card.match.holesHalved }}
+        </p>
+      }
+      @if (card.notice) {
+        <p class="page-note">{{ card.notice }}</p>
+      }
+      @if (card.holes.length === 0 && !card.notice) {
+        <p class="page-note">This game has no holes yet.</p>
+      } @else if (card.holes.length > 0) {
+        <div class="card sc" [style.grid-template-columns]="columnsStyle">
+          <div class="sc-head">#</div>
+          <div class="sc-head">Par</div>
+          @for (column of columns; track column.key) {
+            <div class="sc-head sc-who">
+              <span>{{ column.name }}</span>
+              @if (column.team) {
+                <span class="sc-team">{{ column.team }}</span>
+              }
+            </div>
+          }
+
+          @for (hole of card.holes; track hole.sequence) {
+            <a class="sc-cell" [routerLink]="['/games', gameId, 'score']" [queryParams]="{ hole: holeNumber(hole) }">{{ holeNumber(hole) }}</a>
+            <a class="sc-cell sc-muted" [routerLink]="['/games', gameId, 'score']" [queryParams]="{ hole: holeNumber(hole) }">{{ hole.par }}</a>
+            @for (column of columns; track column.key) {
+              <a class="sc-cell" [routerLink]="['/games', gameId, 'score']" [queryParams]="{ hole: holeNumber(hole) }"
+                 [class.sc-empty]="line(hole, column.key)?.gross == null"
+                 [class.sc-out]="discarded(hole, column.key)"
+                 [class.winning-ball]="line(hole, column.key)?.winningBall">
+                @if (strokeDots(hole, column.key).length > 0) {
+                  <span class="sc-dots">
+                    @for (dot of strokeDots(hole, column.key); track dot) {
+                      <span class="sc-dot"></span>
+                    }
+                  </span>
+                }
+                @if (givenMarks(hole, column.key)) {
+                  <span class="sc-give">{{ givenMarks(hole, column.key) }}</span>
+                }
+                <span class="sc-gross" [class.sc-under]="relation(hole, column.key) === 'under'" [class.sc-over]="relation(hole, column.key) === 'over'">{{ line(hole, column.key)?.gross ?? '–' }}</span>
+                @if (discarded(hole, column.key)) {
+                  <span class="sc-out-label">Out</span>
+                } @else if (showsNet(hole, column.key)) {
+                  <span class="sc-net">{{ line(hole, column.key)?.net }}</span>
+                }
+              </a>
+            }
+          }
+
+          <div class="sc-cell sc-total">Tot</div>
+          <div class="sc-cell sc-total"></div>
+          @for (column of columns; track column.key) {
+            <div class="sc-cell sc-total">
+              <span>{{ total(column.key) ?? '–' }}</span>
+              @if (netTotal(column.key) != null) {
+                <span class="sc-net">{{ netTotal(column.key) }}</span>
+              }
+            </div>
+          }
+        </div>
+        <p class="page-note">Tap a hole to change a score. A gold dot is a stroke received. A gold + is a stroke given back. A circle is under par and a square is over par.</p>
+      }
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>

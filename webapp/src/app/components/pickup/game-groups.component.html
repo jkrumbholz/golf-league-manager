@@ -1,0 +1,85 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="back" action="menu" title="Groups" [backTo]="['/games', gameId]"></app-shell>
+
+    @if (detail) {
+      <p class="page-note">Five or more players need groups. A group holds at most four players.</p>
+
+      @for (group of detail.groups; track group.groupId) {
+        <div class="card">
+          @if (host) {
+            <form class="form" (ngSubmit)="saveGroup(group)">
+              <label class="field">
+                <span class="field-label">Tee time</span>
+                <input name="teeTime{{ group.groupId }}" type="time" [(ngModel)]="group.teeTime" />
+              </label>
+              <label class="field">
+                <span class="field-label">Starting hole</span>
+                @if (startHoles.length > 0) {
+                  <select name="hole{{ group.groupId }}" [(ngModel)]="group.startingHole">
+                    @for (hole of startHoles; track hole) {
+                      <option [ngValue]="hole">Hole {{ hole }}</option>
+                    }
+                  </select>
+                } @else {
+                  <input name="hole{{ group.groupId }}" type="number" min="1" [(ngModel)]="group.startingHole" />
+                }
+              </label>
+              <button class="btn-secondary" type="submit" [disabled]="busy">Save</button>
+            </form>
+          } @else {
+            <div class="row row-static">
+              <span class="row-body">
+                <span class="row-title">{{ group.teeTime || 'No tee time' }}</span>
+                <span class="row-meta">Hole {{ group.startingHole }}</span>
+              </span>
+            </div>
+          }
+
+          @for (member of group.members; track $index) {
+            <div class="row row-static">
+              <span class="row-body"><span class="row-title">{{ member.displayName }}</span></span>
+              @if (host) {
+                <button class="btn-quiet" type="button" [disabled]="busy" (click)="removeMember(group, member.playerId, member.teamId)">Remove</button>
+              }
+            </div>
+          }
+
+          @if (host && !teamFormat && availablePlayers().length > 0) {
+            <label class="field">
+              <span class="field-label">Add a player</span>
+              <select (change)="addPlayer(group.groupId, $any($event.target).value); $any($event.target).value = ''">
+                <option value="">Choose</option>
+                @for (player of availablePlayers(); track player.playerId) {
+                  <option [value]="player.playerId">{{ player.displayName }}</option>
+                }
+              </select>
+            </label>
+          }
+
+          @if (host && teamFormat && availableTeams().length > 0) {
+            <label class="field">
+              <span class="field-label">Add a team</span>
+              <select (change)="addTeam(group.groupId, $any($event.target).value); $any($event.target).value = ''">
+                <option value="">Choose</option>
+                @for (team of availableTeams(); track team.teamId) {
+                  <option [value]="team.teamId">{{ team.name }}</option>
+                }
+              </select>
+            </label>
+          }
+
+          @if (host) {
+            <button class="btn-quiet" type="button" [disabled]="busy" (click)="removeGroup(group.groupId)">Delete group</button>
+          }
+        </div>
+      }
+
+      @if (host) {
+        <button class="btn-primary" type="button" [disabled]="busy" (click)="create()">Add a group</button>
+      }
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>

@@ -1,0 +1,68 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="close" action="none" [title]="title" [backTo]="backTo"></app-shell>
+
+    <form class="form" (ngSubmit)="save()">
+      <label class="field">
+        <span class="field-label">Game name</span>
+        <input name="name" [(ngModel)]="name" placeholder="Saturday foursome" />
+        @if (fieldErrors['name']) { <span class="field-error">{{ fieldErrors['name'] }}</span> }
+      </label>
+
+      <label class="field">
+        <span class="field-label">Format</span>
+        <select name="format" [(ngModel)]="format" [disabled]="scored">
+          @for (option of formats; track option.id) {
+            <option [ngValue]="option.id">{{ option.label }}</option>
+          }
+        </select>
+        @if (scored) {
+          <span class="field-hint">The format is locked because scores have been entered.</span>
+        }
+      </label>
+
+      @if (format === 'oceans_6') {
+        <p class="page-note">Each player keeps 1 par 3, 4 par 4s, and 1 par 5. Only kept holes count.</p>
+      }
+      @if (format === 'oceans_11') {
+        <p class="page-note">18-hole game. Each player keeps any 11 holes, with no par 3, 4, or 5 limits. Once 11 are kept, the remaining holes are out.</p>
+      }
+      @if (format === 'best_ball_match') {
+        <p class="page-note">One match for 3–4 players. Seat two teams as 2 vs 2 or 2 vs 1. Lowest net per side wins each hole.</p>
+      }
+
+      <label class="field">
+        <span class="field-label">Date</span>
+        <input name="playDate" type="date" [(ngModel)]="playDate" />
+        @if (fieldErrors['playDate']) { <span class="field-error">{{ fieldErrors['playDate'] }}</span> }
+      </label>
+
+      @if (selectedFormat.team) {
+        @if (selectedFormat.teamSize === null) {
+          <label class="field">
+            <span class="field-label">Players per team</span>
+            <input name="teamSize" type="number" inputmode="numeric" min="2" max="4" [(ngModel)]="teamSize" [disabled]="scored" />
+          </label>
+        } @else if (format === 'best_ball_match') {
+          <p class="page-note">Use the team picker for 2 vs 2 or leave one slot empty for 2 vs 1.</p>
+        } @else {
+          <p class="page-note">{{ selectedFormat.label }} always plays {{ selectedFormat.teamSize }} per team.</p>
+        }
+      }
+
+      @if (format === 'best_ball_match') {
+        <p class="page-note">Handicaps are relative at 100% — the lowest index plays off scratch.</p>
+      } @else {
+        <label class="field">
+          <span class="field-label">Handicap allowance %</span>
+          <input name="handicapAllowance" type="number" inputmode="decimal" min="0" max="100" step="1" [(ngModel)]="handicapAllowance" />
+          <span class="field-hint">100 uses the full index. 50 plays half the strokes.</span>
+        </label>
+      }
+
+      @if (error) { <p class="error">{{ error }}</p> }
+
+      <button class="btn-primary" type="submit" [disabled]="saving">{{ gameId ? 'Save game' : 'Create game' }}</button>
+    </form>
+  </div>
+</div>

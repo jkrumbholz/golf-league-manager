@@ -32,6 +32,16 @@ import { AdminEventPayoutsComponent } from './components/admin/admin-event-payou
 import { AdminEventPayoutFormComponent } from './components/admin/admin-event-payout-form.component';
 import { AdminEventSettingsComponent } from './components/admin/admin-event-settings.component';
 import { AdminEventShareComponent } from './components/admin/admin-event-share.component';
+import { GamesComponent } from './components/pickup/games.component';
+import { GameFormComponent } from './components/pickup/game-form.component';
+import { GameComponent } from './components/pickup/game.component';
+import { GameCourseComponent } from './components/pickup/game-course.component';
+import { GamePlayersComponent } from './components/pickup/game-players.component';
+import { GameTeamsComponent } from './components/pickup/game-teams.component';
+import { GameGroupsComponent } from './components/pickup/game-groups.component';
+import { GameBoardComponent } from './components/pickup/game-board.component';
+import { GameScoreComponent } from './components/pickup/game-score.component';
+import { GameCardComponent } from './components/pickup/game-card.component';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -49,6 +59,17 @@ export const routes: Routes = [
       { path: 'events/:eventId/score/:roundId', component: ScoreComponent },
       { path: 'events/:eventId/score/:roundId/card', component: ScorecardComponent },
       { path: 'profile', component: AccountComponent },
+      { path: 'games', component: GamesComponent },
+      { path: 'games/new', component: GameFormComponent },
+      { path: 'games/:gameId/edit', component: GameFormComponent },
+      { path: 'games/:gameId/course', component: GameCourseComponent },
+      { path: 'games/:gameId/players', component: GamePlayersComponent },
+      { path: 'games/:gameId/teams', component: GameTeamsComponent },
+      { path: 'games/:gameId/groups', component: GameGroupsComponent },
+      { path: 'games/:gameId/board', component: GameBoardComponent },
+      { path: 'games/:gameId/score', component: GameScoreComponent },
+      { path: 'games/:gameId/card', component: GameCardComponent },
+      { path: 'games/:gameId', component: GameComponent },
       {
         path: 'admin',
         children: [

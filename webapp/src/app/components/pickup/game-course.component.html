@@ -1,0 +1,62 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="close" action="none" title="Course" [backTo]="backTo"></app-shell>
+
+    <form class="form" (ngSubmit)="save()">
+      <label class="field">
+        <span class="field-label">Facility</span>
+        <select name="facilityId" [(ngModel)]="facilityId" (ngModelChange)="onFacilityChange()">
+          <option [ngValue]="null">Choose a facility</option>
+          @for (facility of facilities; track facility.id) {
+            <option [ngValue]="facility.id">{{ facility.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Course setup</span>
+        <select name="configurationId" [(ngModel)]="configurationId" (ngModelChange)="onConfigurationChange()">
+          <option [ngValue]="null">Choose a setup</option>
+          @for (configuration of configurations; track configuration.id) {
+            <option [ngValue]="configuration.id">{{ configuration.name }}</option>
+          }
+        </select>
+      </label>
+
+      @if (busy && draftHoles.length === 0) {
+        <p class="page-note">Loading holes…</p>
+      }
+
+      @if (draftTees.length > 0) {
+        <label class="field">
+          <span class="field-label">Tee</span>
+          <select name="teeId" [ngModel]="teeId" (ngModelChange)="applyTee($event)">
+            @for (tee of draftTees; track tee.platformTeeSetId) {
+              <option [ngValue]="tee.platformTeeSetId">{{ tee.name }}</option>
+            }
+          </select>
+          <span class="field-hint">Everyone plays this tee. {{ draftHoles.length }} holes.</span>
+          @if (oceans11 && draftHoles.length !== 18) {
+            <span class="field-error">Ocean's 11 needs an 18-hole course.</span>
+          }
+        </label>
+        <label class="field">
+          <span class="field-label">Start on</span>
+          <select name="startingHole" [ngModel]="startingHole" (ngModelChange)="chooseStart($event)">
+            @for (hole of draftHoles; track hole.sequence) {
+              <option [ngValue]="holeNumber(hole)">Hole {{ holeNumber(hole) }}</option>
+            }
+          </select>
+          <span class="field-hint">The round starts here and comes back to the earlier holes.</span>
+        </label>
+        @if (alreadySaved) {
+          <p class="field-hint">Saving replaces the card and clears scores already entered.</p>
+        }
+      }
+
+      @if (error) { <p class="error">{{ error }}</p> }
+
+      <button class="btn-primary" type="submit" [disabled]="busy || draftHoles.length === 0 || (oceans11 && draftHoles.length !== 18)">Save course</button>
+    </form>
+  </div>
+</div>

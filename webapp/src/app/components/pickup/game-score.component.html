@@ -1,0 +1,214 @@
+<div class="screen score-screen" [class.picking]="picking" [class.has-ticker]="!!card && !picking">
+  <div class="screen-inner">
+    @if (picking && card) {
+      <header class="score-head">
+        <a class="icon-button" [routerLink]="backTo" aria-label="Back">&#8249;</a>
+        <h1>Score a group</h1>
+        <span></span>
+      </header>
+      <p class="page-note">{{ gameName }}</p>
+      @for (group of card.groups; track group.groupId) {
+        <button class="group-pick" type="button" (click)="pickGroup(group.groupId)">
+          <span class="group-pick-body">
+            <span class="group-pick-title">{{ group.names || 'Empty group' }}</span>
+            <span class="group-pick-names">{{ group.teeTime }} · Hole {{ group.startingHole }}</span>
+          </span>
+          @if (group.own) {
+            <span class="pill pill-muted">Your group</span>
+          } @else {
+            <span class="group-pick-status">{{ group.thru > 0 ? 'Thru ' + group.thru : 'Not started' }} &#8250;</span>
+          }
+        </button>
+      }
+    } @else if (card) {
+      <button class="peek peek-top" type="button" (click)="openSheet('leaderboard')">
+        <span class="peek-label">Leaderboard</span>
+        @if (tickerRows.length === 0) {
+          <span class="peek-pos">Not started</span>
+        } @else {
+          <span class="ticker">
+            <span class="ticker-track" [style.animation-duration]="tickerDuration">
+              <span class="ticker-set">
+                @for (row of tickerRows; track row.competitorId) {
+                  <span class="ticker-item">
+                    <app-face size="sm" [faces]="row.faces" [name]="row.name" [ids]="row.memberUserIds"></app-face>
+                    <span class="ticker-name">{{ placeLabel(row) }} {{ row.name }}</span>
+                    <span class="ticker-score">{{ rowScore(row) }}</span>
+                  </span>
+                }
+              </span>
+            </span>
+          </span>
+        }
+      </button>
+
+      <header class="score-head">
+        <a class="icon-button" [routerLink]="backTo" aria-label="Back">&#8249;</a>
+        <div>
+          <h1>{{ hole ? 'Hole ' + courseHole(hole) : 'Scores' }}</h1>
+          @if (hole) {
+            <p class="score-sub">
+              <span>Par {{ hole.par }}</span>
+              @if (hole.teeName) { <span>{{ hole.teeName }}</span> }
+            </p>
+          }
+        </div>
+        <span></span>
+      </header>
+      @if (startNote) {
+        <p class="page-note">{{ startNote }}</p>
+      }
+      @if (matchNote) {
+        <p class="page-note match-status-note">{{ matchNote }}</p>
+      }
+      @if (matchProgress) {
+        <p class="match-progress">{{ matchProgress }}</p>
+      }
+
+      @if (card.notice) {
+        <p class="page-note">{{ card.notice }}</p>
+      }
+
+      @if (card.canSwitchGroup) {
+        <button class="btn-quiet" type="button" (click)="openPicker()">Score another group</button>
+      }
+
+      <div class="score-main">
+        @if (hole && hole.lines.length > 0) {
+          <div class="score-cards">
+            @for (group of scoreGroups(hole); track group.key) {
+              <section class="score-card">
+                <div class="score-card-head">
+                  <p class="score-card-name">{{ cardName(group) }}</p>
+                  @if (groupHasScore(group)) {
+                    <button class="clear-link" type="button" (click)="clearGroup(group)">Clear</button>
+                  }
+                </div>
+                @for (line of group.lines; track $index) {
+                  @if (group.lines.length > 1) {
+                    <p class="score-card-name">{{ line.displayName }}</p>
+                  }
+                  <div class="score-step">
+                    <button type="button" aria-label="Lower score" (click)="bump(line, -1)">&minus;</button>
+                    <div class="score-figure" [class.empty]="line.gross == null" [class.winning-ball]="line.winningBall">
+                      @if (strokeDots(line).length > 0) {
+                        <span class="sc-dots">
+                          @for (dot of strokeDots(line); track dot) { <span class="sc-dot"></span> }
+                        </span>
+                      }
+                      @if (line.strokes < 0) { <span class="sc-give">{{ givenMarks(line.strokes) }}</span> }
+                      {{ line.gross ?? '–' }}
+                    </div>
+                    <button type="button" aria-label="Raise score" (click)="bump(line, 1)">+</button>
+                  </div>
+                  <p class="score-hint">{{ resultLabel(line) }}</p>
+                  @if (card.oceans6 && line.playerId) {
+                    <div class="keep-tally" [class.keep-tally-any]="card.oceans11">
+                      @for (item of keepTally(line.playerId); track item.par) {
+                        <div class="keep-stat" [class.keep-done]="item.kept >= item.need">
+                          <span class="keep-par">{{ keepLabel(item.par) }}</span>
+                          <span class="keep-count">{{ item.kept }} of {{ item.need }} kept</span>
+                          <span class="keep-discard">{{ item.discarded }} discarded</span>
+                        </div>
+                      }
+                    </div>
+                    <div class="inline-actions">
+                      <button class="btn-secondary" type="button" [class.chip-on]="line.kept === true"
+                              [disabled]="decisionLocked(line) || line.kept === true || !canKeep(hole.par, line.playerId)"
+                              (click)="setKept(line, true)">Keep</button>
+                      <button class="btn-secondary" type="button" [class.chip-on]="line.kept === false"
+                              [disabled]="decisionLocked(line) || line.kept === false || !canDiscard(hole.par, hole.sequence, line.playerId)"
+                              (click)="setKept(line, false)">Discard</button>
+                      @if (decisionLocked(line)) { <p class="row-meta">Only the host can change this.</p> }
+                    </div>
+                  }
+                }
+              </section>
+            }
+          </div>
+        }
+        @if (error) { <p class="error">{{ error }}</p> }
+      </div>
+
+      @if (hole && hole.lines.length > 0) {
+        <div class="score-bar">
+          @if (needsDecision) {
+            <p class="score-warn">Keep or discard each score before the next hole.</p>
+          }
+          <div class="score-nav">
+            <button class="score-prev" type="button" [disabled]="onFirstHole" (click)="previous()"><span aria-hidden="true">&#8249;</span> Previous Hole</button>
+            <button class="score-next" type="button" [disabled]="needsDecision" (click)="next()">{{ nextLabel }}</button>
+          </div>
+        </div>
+      }
+    } @else if (error) {
+      <header class="score-head">
+        <a class="icon-button" [routerLink]="backTo" aria-label="Back">&#8249;</a>
+        <h1>Scores</h1>
+        <span></span>
+      </header>
+      <p class="error">{{ error }}</p>
+    }
+  </div>
+
+  @if (sheet && card) {
+    <button class="scrim score-scrim" type="button" aria-label="Close" (click)="closeSheet()"></button>
+    <div class="peek-sheet-wrap">
+      <div class="peek-sheet">
+        <button class="sheet-grip" type="button" aria-label="Close" (pointerdown)="gripDown($event)" (click)="closeSheet()">
+          <span></span>
+        </button>
+        <div class="segment">
+          <button type="button" [class.on]="sheet === 'leaderboard'" (click)="sheet = 'leaderboard'">Leaderboard</button>
+          <button type="button" [class.on]="sheet === 'scorecard'" (click)="sheet = 'scorecard'">Scorecard</button>
+        </div>
+        <div class="sheet-body">
+          @if (sheet === 'leaderboard') {
+            @for (row of board; track row.competitorId) {
+              <div class="peek-row" [class.mine]="isMe(row)">
+                <span class="peek-rank">{{ row.rank }}</span>
+                <span class="face-slot">
+                  <app-face [faces]="row.faces" [name]="row.name" [ids]="row.memberUserIds"></app-face>
+                </span>
+                <span class="peek-name">{{ row.name }}</span>
+                <span class="peek-score">{{ rowScore(row) }}</span>
+              </div>
+            }
+          } @else {
+            <p class="page-note">Tap any hole to jump back and fix a score.</p>
+            @for (nine of nines(); track $index) {
+              <div class="nine-scroll">
+              <div class="nine" [style.grid-template-columns]="nineColumns(nine)">
+                <span class="nine-label"><span>Hole</span></span>
+                @for (item of nine; track item.sequence) {
+                  <button class="nine-head" type="button" (click)="jumpTo(item)">{{ courseHole(item) }}</button>
+                }
+                <span class="nine-label"><span>Par</span></span>
+                @for (item of nine; track item.sequence) {
+                  <button type="button" (click)="jumpTo(item)">{{ item.par }}</button>
+                }
+                @for (row of sheetRows(); track row.key) {
+                  <span class="nine-label"><span>{{ row.name }}</span></span>
+                  @for (item of nine; track item.sequence) {
+                    <button type="button" class="nine-score" [class.winning-ball]="lineOn(item, row.key)?.winningBall" (click)="jumpTo(item)">
+                      @if (sheetDots(item, row.key).length > 0) {
+                        <span class="sc-dots">
+                          @for (dot of sheetDots(item, row.key); track dot) { <span class="sc-dot"></span> }
+                        </span>
+                      }
+                      @if (sheetGive(item, row.key)) {
+                        <span class="sc-give">{{ sheetGive(item, row.key) }}</span>
+                      }
+                      <span class="nine-gross" [class.sc-under]="isUnder(item, row.key)" [class.sc-over]="isOver(item, row.key)">{{ lineOn(item, row.key)?.gross ?? '' }}</span>
+                    </button>
+                  }
+                }
+              </div>
+              </div>
+            }
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

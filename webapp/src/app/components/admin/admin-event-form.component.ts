@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../services/api.service';
-import { FORMATS, formatOption } from '../../models/formats';
+import { FORMATS, PICKUP_ONLY_FORMAT_IDS, formatOption } from '../../models/formats';
 import { ShellComponent } from '../../ui/shell.component';
 
 @Component({
@@ -12,7 +12,7 @@ import { ShellComponent } from '../../ui/shell.component';
   templateUrl: './admin-event-form.component.html',
 })
 export class AdminEventFormComponent implements OnInit {
-  readonly formats = FORMATS;
+  readonly formats = FORMATS.filter(format => !PICKUP_ONLY_FORMAT_IDS.has(format.id));
   seasonId = 0;
   name = '';
   format = 'stroke_play';

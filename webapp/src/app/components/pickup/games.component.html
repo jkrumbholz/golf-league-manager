@@ -1,0 +1,45 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell title="Pick Up Games" action="add" addLabel="New" (add)="create()"></app-shell>
+
+    @if (!loading && upcoming.length === 0 && played.length === 0) {
+      <p class="page-note">No Pick Up Games yet. Host a foursome, or a few groups, outside league play.</p>
+      <button class="btn-primary" type="button" (click)="create()">Create a game</button>
+    }
+
+    @if (upcoming.length > 0) {
+      <p class="section-label">Upcoming</p>
+      <div class="card">
+        @for (game of upcoming; track game.id) {
+          <a class="row" [routerLink]="open(game)">
+            <span class="row-body">
+              <span class="row-title">{{ game.name }}</span>
+              <span class="row-meta">{{ meta(game) }}</span>
+            </span>
+            @if (isToday(game)) { <span class="pill">Today</span> }
+            @if (game.host) { <span class="pill pill-muted">Host</span> }
+            <span class="chevron">&#8250;</span>
+          </a>
+        }
+      </div>
+    }
+
+    @if (played.length > 0) {
+      <p class="section-label">Played</p>
+      <div class="card">
+        @for (game of played; track game.id) {
+          <a class="row" [routerLink]="open(game)">
+            <span class="row-body">
+              <span class="row-title">{{ game.name }}</span>
+              <span class="row-meta">{{ meta(game) }}</span>
+            </span>
+            @if (game.host) { <span class="pill pill-muted">Host</span> }
+            <span class="chevron">&#8250;</span>
+          </a>
+        }
+      </div>
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>
