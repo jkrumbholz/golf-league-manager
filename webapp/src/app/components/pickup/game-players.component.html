@@ -3,6 +3,9 @@
     <app-shell nav="back" action="menu" title="Players" [backTo]="['/games', gameId]"></app-shell>
 
     @if (detail) {
+      @if (detail.game.gauntlet) {
+        <p class="page-note">The Gauntlet is for exactly 4 players.</p>
+      }
       @if (detail.players.length === 0) {
         <p class="page-note">No one is on the card yet.</p>
       } @else {

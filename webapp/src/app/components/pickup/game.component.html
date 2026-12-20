@@ -49,6 +49,16 @@
           </a>
         }
 
+        @if (detail.game.gauntlet) {
+          <a class="row" [routerLink]="['/games', gameId, 'gauntlet']">
+            <span class="row-body">
+              <span class="row-title">Gauntlet setup</span>
+              <span class="row-meta">{{ gauntletSummary() }}</span>
+            </span>
+            <span class="chevron">&#8250;</span>
+          </a>
+        }
+
         @if (needsGroups()) {
           <a class="row" [routerLink]="['/games', gameId, 'groups']">
             <span class="row-body">

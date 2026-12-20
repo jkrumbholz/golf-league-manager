@@ -7,6 +7,83 @@
 
       @if (!detail.game.courseReady) {
         <p class="page-note">Save the course before this round can be scored.</p>
+      } @else if (gauntletPlay) {
+        @if (gauntlet?.notice; as gauntletNotice) {
+          <p class="page-note">{{ gauntletNotice }}</p>
+        }
+        @if (gauntlet?.ready && gauntletRunner) {
+          @if (gauntlet?.status === 'successful') {
+            <p class="match-final">Gauntlet complete — 6/6</p>
+          } @else if (gauntlet?.status === 'unsuccessful') {
+            <p class="match-final match-halved">Round over — {{ gauntlet?.victories }}/6</p>
+          }
+
+          <p class="gauntlet-kicker">The Gauntlet · {{ gauntletStatusLabel() }}</p>
+
+          <section class="gauntlet-runner">
+            <span class="face-slot">
+              <app-face [faces]="gauntletRunner.faces" [name]="gauntletRunner.displayName"></app-face>
+            </span>
+            <div class="gauntlet-runner-body">
+              <p class="match-team-meta">Gauntlet Runner</p>
+              <p class="match-team-name">{{ gauntletRunner.displayName }}</p>
+              <div class="gauntlet-bar" aria-hidden="true">
+                <span class="gauntlet-bar-fill" [style.width.%]="gauntletProgress"></span>
+              </div>
+            </div>
+            <span class="match-badge match-badge-lead">{{ gauntlet?.victories }} / 6</span>
+          </section>
+
+          <p class="section-label">Challengers</p>
+          <p class="page-note">Each green check is one defeat by the Runner.</p>
+          <div class="card">
+            @for (challenger of gauntlet?.challengers ?? []; track challenger.playerId) {
+              <div class="gauntlet-row" [class.gauntlet-current]="challenger.current">
+                <span class="face-slot">
+                  <app-face [faces]="challenger.faces" [name]="challenger.displayName"></app-face>
+                </span>
+                <div class="gauntlet-row-body">
+                  <p class="match-team-name">{{ challenger.displayName }}</p>
+                  <p class="match-team-meta">
+                    Opponent {{ challenger.order }}
+                    @if (challenger.current) { · Current }
+                  </p>
+                </div>
+                <div class="gauntlet-slots">
+                  <span class="gauntlet-slot" [class.on]="slotFilled(challenger, 0)">{{ slotFilled(challenger, 0) ? '✓' : '' }}</span>
+                  <span class="gauntlet-slot" [class.on]="slotFilled(challenger, 1)">{{ slotFilled(challenger, 1) ? '✓' : '' }}</span>
+                </div>
+                <span class="gauntlet-count">{{ challenger.victories }}/2</span>
+              </div>
+            }
+          </div>
+
+          @if (gauntlet?.currentMatchup) {
+            <div class="gauntlet-matchup">
+              <p class="section-label">Current matchup</p>
+              <p class="match-team-name">{{ gauntlet?.currentMatchup }}</p>
+              @if (gauntlet?.explanation) {
+                <p class="page-note">{{ gauntlet?.explanation }}</p>
+              }
+            </div>
+          }
+
+          @if (completedGauntletHoles.length > 0) {
+            <div class="card match-holes">
+              @for (hole of completedGauntletHoles; track hole.sequence) {
+                <div class="match-hole-row" [class.match-hole-post]="hole.isPostGauntlet">
+                  <span class="match-hole-num">{{ holeNumber(hole) }}</span>
+                  <span class="match-hole-result">{{ gauntletHoleLabel(hole) }}</span>
+                  <span class="match-hole-nets">
+                    {{ hole.runnerNet ?? '–' }} – {{ hole.opponentNet ?? '–' }}
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        } @else if (!gauntlet?.notice) {
+          <p class="page-note">Set the Runner and Challenger order to start The Gauntlet.</p>
+        }
       } @else if (matchPlay) {
         @if (detail.match?.notice; as matchNotice) {
           <p class="page-note">{{ matchNotice }}</p>

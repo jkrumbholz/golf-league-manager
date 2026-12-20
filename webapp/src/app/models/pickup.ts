@@ -92,6 +92,45 @@ export interface PickupMatchSide {
   winner: boolean;
 }
 
+export interface PickupGauntletPerson {
+  playerId: number;
+  userId: number | null;
+  displayName: string;
+  photo: string | null;
+  faces: Array<{ name: string; photo: string | null }>;
+}
+
+export interface PickupGauntletChallenger extends PickupGauntletPerson {
+  order: number;
+  victories: number;
+  current: boolean;
+}
+
+export interface PickupGauntletBoard {
+  ready: boolean;
+  locked: boolean;
+  notice: string | null;
+  runnerPlayerId: number | null;
+  challengerPlayerIds: Array<number | null>;
+  runner: PickupGauntletPerson | null;
+  challengers: PickupGauntletChallenger[];
+  victories: number;
+  status: 'not_started' | 'in_progress' | 'successful' | 'unsuccessful';
+  complete: boolean;
+  currentMatchup: string | null;
+  explanation: string | null;
+  holes: Array<{
+    sequence: number;
+    displayHoleNumber: number | null;
+    opponentId: number | null;
+    opponentName: string | null;
+    runnerNet: number | null;
+    opponentNet: number | null;
+    result: string;
+    isPostGauntlet: boolean;
+  }>;
+}
+
 export interface PickupMatchBoard {
   ready: boolean;
   notice: string | null;
@@ -147,6 +186,9 @@ export interface PickupScoreHole {
   lines: PickupScoreLine[];
   matchResult?: string;
   isPostMatch?: boolean;
+  gauntletResult?: string;
+  gauntletOpponent?: string | null;
+  isPostGauntlet?: boolean;
 }
 
 export interface PickupScoreGroup {
@@ -164,6 +206,7 @@ export interface PickupScorecard {
   oceans6: boolean;
   oceans11?: boolean;
   matchPlay?: boolean;
+  gauntlet?: boolean;
   holes: PickupScoreHole[];
   teams: Array<{ teamId: number; name: string }>;
   groups: PickupScoreGroup[];
@@ -184,6 +227,15 @@ export interface PickupScorecard {
     team2Position: string;
     team1Name: string;
     team2Name: string;
+  } | null;
+  gauntletBoard?: {
+    victories: number;
+    status: string;
+    complete: boolean;
+    currentMatchup: string | null;
+    explanation: string | null;
+    runnerName: string;
+    currentChallengerName: string | null;
   } | null;
 }
 
@@ -206,6 +258,7 @@ export interface PickupGameInfo {
   oceans6: boolean;
   oceans11?: boolean;
   matchPlay?: boolean;
+  gauntlet?: boolean;
   holeCount: number;
   holes?: number[];
   startingHole?: number | null;
@@ -220,6 +273,7 @@ export interface PickupGameDetail {
   groups: PickupGroup[];
   leaderboard: PickupBoardRow[];
   match?: PickupMatchBoard | null;
+  gauntlet?: PickupGauntletBoard | null;
   favorites?: PickupFavorite[];
   scorecard: PickupScorecard | null;
 }

@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../services/api.service';
 import { AuthService } from '../../services/auth.service';
-import { PickupBoardRow, PickupCardHole, PickupGameDetail } from '../../models/pickup';
+import { PickupBoardRow, PickupCardHole, PickupGameDetail, PickupGauntletChallenger } from '../../models/pickup';
 import { ShellComponent } from '../../ui/shell.component';
 import { FaceComponent } from '../../ui/face.component';
 
@@ -34,6 +34,46 @@ export class GameBoardComponent implements OnInit, OnDestroy {
 
   get matchPlay(): boolean {
     return !!this.detail?.game.matchPlay || this.detail?.game.format === 'best_ball_match';
+  }
+
+  get gauntletPlay(): boolean {
+    return !!this.detail?.game.gauntlet || this.detail?.game.format === 'gauntlet';
+  }
+
+  get gauntlet() {
+    return this.detail?.gauntlet ?? null;
+  }
+
+  get gauntletRunner() {
+    return this.gauntlet?.runner ?? null;
+  }
+
+  get gauntletProgress(): number {
+    return Math.round(((this.gauntlet?.victories ?? 0) / 6) * 100);
+  }
+
+  get completedGauntletHoles() {
+    return (this.gauntlet?.holes ?? []).filter(hole => hole.result !== 'incomplete');
+  }
+
+  gauntletStatusLabel(): string {
+    const status = this.gauntlet?.status;
+    if (status === 'successful') return 'Successful';
+    if (status === 'unsuccessful') return 'Unsuccessful';
+    if (status === 'in_progress') return 'In progress';
+    return 'Not started';
+  }
+
+  slotFilled(challenger: PickupGauntletChallenger, slot: number): boolean {
+    return challenger.victories > slot;
+  }
+
+  gauntletHoleLabel(hole: { result: string; opponentName: string | null; isPostGauntlet: boolean }): string {
+    if (hole.isPostGauntlet || hole.result === 'post') return 'After the Gauntlet';
+    if (hole.result === 'win') return `Beat ${hole.opponentName ?? 'Challenger'}`;
+    if (hole.result === 'halved') return `Tied ${hole.opponentName ?? 'Challenger'}`;
+    if (hole.result === 'loss') return `${hole.opponentName ?? 'Challenger'} held`;
+    return '';
   }
 
   get match() {
@@ -114,6 +154,9 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   private roundFinished(): boolean {
     if (this.matchPlay) {
       return !!this.detail?.match?.match?.matchComplete;
+    }
+    if (this.gauntletPlay) {
+      return !!this.detail?.gauntlet?.complete;
     }
     const rows = this.detail?.leaderboard ?? [];
     return rows.length > 0 && rows.every(row => row.finished);

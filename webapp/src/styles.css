@@ -1384,6 +1384,93 @@ a.sc-cell.winning-ball {
 .match-hole-nets { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .match-hole-post { opacity: 0.55; }
 
+.gauntlet-kicker {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.gauntlet-runner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: linear-gradient(180deg, var(--surface-from), var(--surface-to));
+}
+
+.gauntlet-runner-body { flex: 1; min-width: 0; }
+
+.gauntlet-bar {
+  height: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(141, 156, 196, 0.22);
+}
+
+.gauntlet-bar-fill {
+  display: block;
+  height: 100%;
+  background: #48c774;
+}
+
+.gauntlet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--divider);
+}
+
+.gauntlet-row:first-child { border-top: 0; }
+
+.gauntlet-current {
+  background: rgba(245, 197, 24, 0.08);
+}
+
+.gauntlet-row-body { flex: 1; min-width: 0; }
+
+.gauntlet-slots {
+  display: flex;
+  gap: 6px;
+}
+
+.gauntlet-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 999px;
+  color: #0d1b3e;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.gauntlet-slot.on {
+  border-color: #48c774;
+  background: #48c774;
+}
+
+.gauntlet-count {
+  min-width: 32px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: right;
+}
+
+.gauntlet-matchup {
+  margin: 16px 0 12px;
+}
+
 .sc-out-label {
   display: block;
   margin-top: 2px;

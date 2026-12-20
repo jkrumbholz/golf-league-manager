@@ -39,6 +39,9 @@
           @if (oceans11 && draftHoles.length !== 18) {
             <span class="field-error">Ocean's 11 needs an 18-hole course.</span>
           }
+          @if (gauntlet && draftHoles.length !== 18) {
+            <span class="field-error">The Gauntlet needs an 18-hole course.</span>
+          }
         </label>
         <label class="field">
           <span class="field-label">Start on</span>
@@ -56,7 +59,7 @@
 
       @if (error) { <p class="error">{{ error }}</p> }
 
-      <button class="btn-primary" type="submit" [disabled]="busy || draftHoles.length === 0 || (oceans11 && draftHoles.length !== 18)">Save course</button>
+      <button class="btn-primary" type="submit" [disabled]="busy || draftHoles.length === 0 || (needsEighteen && draftHoles.length !== 18)">Save course</button>
     </form>
   </div>
 </div>

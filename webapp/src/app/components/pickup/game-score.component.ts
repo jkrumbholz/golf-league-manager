@@ -101,7 +101,7 @@ export class GameScoreComponent implements OnInit {
   }
 
   placeLabel(row: PickupBoardRow): string {
-    if (this.card?.matchPlay) return '';
+    if (this.card?.matchPlay || this.card?.gauntlet) return '';
     const tied = this.board.some(item => item !== row && item.rank === row.rank && (item.toPar != null || item.total != null));
     return tied ? `T${row.rank})` : `${row.rank})`;
   }
@@ -122,6 +122,12 @@ export class GameScoreComponent implements OnInit {
   }
 
   get matchNote(): string {
+    const gauntlet = this.card?.gauntletBoard;
+    if (gauntlet) {
+      if (gauntlet.status === 'successful') return 'Gauntlet complete — 6/6';
+      if (gauntlet.status === 'unsuccessful') return `Round over — ${gauntlet.victories}/6`;
+      return gauntlet.currentMatchup || '';
+    }
     const match = this.card?.match;
     if (!match) return '';
     if (match.matchComplete && match.finalResult) {
@@ -133,6 +139,11 @@ export class GameScoreComponent implements OnInit {
   }
 
   get matchProgress(): string {
+    const gauntlet = this.card?.gauntletBoard;
+    if (gauntlet) {
+      if (gauntlet.complete) return `${gauntlet.runnerName}: ${gauntlet.victories}/6`;
+      return gauntlet.explanation || `${gauntlet.runnerName}: ${gauntlet.victories}/6`;
+    }
     const match = this.card?.match;
     if (!match) return '';
     return `${match.team1Name}: ${match.team1HolesWon} · ${match.team2Name}: ${match.team2HolesWon} · Halved: ${match.holesHalved}`;

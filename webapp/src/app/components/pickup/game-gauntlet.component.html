@@ -1,0 +1,84 @@
+<div class="screen">
+  <div class="screen-inner">
+    <app-shell nav="back" action="menu" title="The Gauntlet" [backTo]="['/games', gameId]"></app-shell>
+
+    @if (detail && !detail.game.gauntlet) {
+      <p class="page-note">This format does not use a Gauntlet setup.</p>
+    }
+
+    @if (detail && detail.game.gauntlet) {
+      @if (players.length !== 4) {
+        <p class="page-note">Add exactly 4 players before choosing the Runner and Challenger order.</p>
+      } @else {
+        <p class="page-note">
+          One player runs the Gauntlet. The other three are Challengers in a fixed order.
+          The Runner must beat each Challenger twice.
+        </p>
+        @if (locked) {
+          <p class="page-note">The Runner and Challenger order are locked because scores have been entered.</p>
+        }
+
+        <p class="section-label">Gauntlet Runner</p>
+        <div class="card">
+          @for (player of players; track player.playerId) {
+            <button class="row" type="button" [disabled]="!host || locked || busy" (click)="chooseRunner(player.playerId)">
+              <span class="face-slot">
+                <app-face [urls]="[player.photo]" [name]="player.displayName"></app-face>
+              </span>
+              <span class="row-body">
+                <span class="row-title">{{ player.displayName }}</span>
+              </span>
+              @if (runnerPlayerId === player.playerId) {
+                <span class="pill">Runner</span>
+              }
+            </button>
+          }
+        </div>
+
+        <p class="section-label">Challenger order</p>
+        <div class="card">
+          @for (playerId of challengerPlayerIds; track playerId; let index = $index) {
+            <div class="row row-static">
+              <span class="face-slot">
+                <app-face [urls]="[photoOf(playerId)]" [name]="nameOf(playerId)"></app-face>
+              </span>
+              <span class="row-body">
+                <span class="row-title">{{ nameOf(playerId) }}</span>
+                <span class="row-meta">Opponent {{ index + 1 }}</span>
+              </span>
+              @if (host && !locked) {
+                <button class="btn-quiet" type="button" [disabled]="busy || index === 0" (click)="moveChallenger(index, -1)">Up</button>
+                <button class="btn-quiet" type="button" [disabled]="busy || index === challengerPlayerIds.length - 1" (click)="moveChallenger(index, 1)">Down</button>
+                <button class="btn-quiet" type="button" [disabled]="busy" (click)="removeChallenger(playerId)">Remove</button>
+              }
+            </div>
+          }
+          @if (challengerPlayerIds.length === 0) {
+            <p class="page-note">Choose the three Challengers in the order the Runner will face them.</p>
+          }
+        </div>
+
+        @if (host && !locked && remaining.length > 0 && runnerPlayerId != null) {
+          <p class="section-label">Add Challenger</p>
+          <div class="card">
+            @for (player of remaining; track player.playerId) {
+              <button class="row" type="button" [disabled]="busy" (click)="addChallenger(player.playerId)">
+                <span class="face-slot">
+                  <app-face [urls]="[player.photo]" [name]="player.displayName"></app-face>
+                </span>
+                <span class="row-body"><span class="row-title">{{ player.displayName }}</span></span>
+                <span class="chevron">+</span>
+              </button>
+            }
+          </div>
+        }
+
+        @if (host && !locked) {
+          <button class="btn-primary" type="button" [disabled]="!canSave || busy" (click)="save()">Save setup</button>
+        }
+      }
+    }
+
+    @if (error) { <p class="error">{{ error }}</p> }
+  </div>
+</div>

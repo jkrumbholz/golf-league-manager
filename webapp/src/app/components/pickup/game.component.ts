@@ -56,6 +56,13 @@ export class GameComponent implements OnInit {
     return `${count} player${count === 1 ? '' : 's'}${guestText}`;
   }
 
+  gauntletSummary(): string {
+    const board = this.detail?.gauntlet;
+    if (!board?.runner || board.challengers.length !== 3) return 'Set the Runner and Challenger order';
+    const order = board.challengers.map(item => item.displayName).join(', ');
+    return `${board.runner.displayName} vs ${order}`;
+  }
+
   teamSummary(): string {
     const teams = this.detail?.teams.length ?? 0;
     const unassigned = this.unassignedCount();

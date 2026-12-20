@@ -8,6 +8,7 @@ export type EventFormat =
   | 'vegas_up_and_back'
   | 'oceans_6'
   | 'oceans_11'
+  | 'gauntlet'
   | 'scramble'
   | 'alternate_shot'
   | 'low_high_total';
@@ -22,6 +23,7 @@ export const FORMAT_LABELS: Record<EventFormat, string> = {
   vegas_up_and_back: 'Vegas Up & Back',
   oceans_6: "Ocean's 6",
   oceans_11: "Ocean's 11",
+  gauntlet: 'The Gauntlet',
   scramble: 'Scramble',
   alternate_shot: 'Alternate Shot',
   low_high_total: 'Low / High / Combo',
@@ -40,7 +42,7 @@ export function isKeepFormat(format: EventFormat): boolean {
 }
 
 export function isTeamFormat(format: EventFormat): boolean {
-  return format !== 'stroke_play' && !isKeepFormat(format);
+  return format !== 'stroke_play' && format !== 'gauntlet' && !isKeepFormat(format);
 }
 
 export function isTeamGrossFormat(format: EventFormat): boolean {
@@ -52,7 +54,7 @@ export function usesRunningTee(format: EventFormat): boolean {
 }
 
 export function fixedTeamSize(format: EventFormat): number | null {
-  if (format === 'stroke_play' || isKeepFormat(format)) return 1;
+  if (format === 'stroke_play' || format === 'gauntlet' || isKeepFormat(format)) return 1;
   if (
     format === 'vegas'
     || format === 'vegas_up_and_back'

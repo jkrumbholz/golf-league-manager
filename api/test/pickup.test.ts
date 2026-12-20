@@ -24,7 +24,9 @@ describe('pick up games', () => {
     expect(pickupTeamSize('stroke_play', 4)).toBe(1);
     expect(pickupTeamSize('oceans_6', 4)).toBe(1);
     expect(pickupTeamSize('oceans_11', 4)).toBe(1);
+    expect(pickupTeamSize('gauntlet', 4)).toBe(1);
     expect(isPickupFormat('oceans_11')).toBe(true);
+    expect(isPickupFormat('gauntlet')).toBe(true);
     expect(isPickupFormat('vegas')).toBe(false);
     expect(pickupTeamSize('best_ball', 3)).toBe(3);
     expect(pickupTeamSize('scramble', null)).toBe(2);

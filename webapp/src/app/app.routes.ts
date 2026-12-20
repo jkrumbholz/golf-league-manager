@@ -42,6 +42,7 @@ import { GameGroupsComponent } from './components/pickup/game-groups.component';
 import { GameBoardComponent } from './components/pickup/game-board.component';
 import { GameScoreComponent } from './components/pickup/game-score.component';
 import { GameCardComponent } from './components/pickup/game-card.component';
+import { GameGauntletComponent } from './components/pickup/game-gauntlet.component';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -65,6 +66,7 @@ export const routes: Routes = [
       { path: 'games/:gameId/course', component: GameCourseComponent },
       { path: 'games/:gameId/players', component: GamePlayersComponent },
       { path: 'games/:gameId/teams', component: GameTeamsComponent },
+      { path: 'games/:gameId/gauntlet', component: GameGauntletComponent },
       { path: 'games/:gameId/groups', component: GameGroupsComponent },
       { path: 'games/:gameId/board', component: GameBoardComponent },
       { path: 'games/:gameId/score', component: GameScoreComponent },
