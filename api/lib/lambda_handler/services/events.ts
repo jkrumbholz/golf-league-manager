@@ -774,7 +774,9 @@ export async function listEvents(client: Client, user: AuthUser, seasonId: numbe
 }
 
 export async function saveEvent(client: Client, user: AuthUser, body: any) {
-  if (!isKnownFormat(body.format) || body.format === 'oceans_11') throw new HttpError('Choose a format');
+  if (!isKnownFormat(body.format) || body.format === 'oceans_11' || body.format === 'gauntlet') {
+    throw new HttpError('Choose a format');
+  }
   const format = body.format as EventFormat;
   const name = requireText(body.name, 'Event name');
   const startDate = requireText(body.startDate, 'Start date');

@@ -26,8 +26,14 @@ import {
   teamNameFromPlayers,
 } from '../scoring/scoring';
 import { MatchState, scoreBestBallMatch } from '../scoring/match-play';
+import {
+  GAUNTLET_HOLES,
+  GauntletState,
+  gauntletMatchupCopy,
+  scoreGauntlet,
+} from '../scoring/gauntlet';
 
-export const PICKUP_FORMATS = ['stroke_play', 'oceans_6', 'oceans_11', 'best_ball', 'best_ball_match', 'scramble'] as const;
+export const PICKUP_FORMATS = ['stroke_play', 'oceans_6', 'oceans_11', 'gauntlet', 'best_ball', 'best_ball_match', 'scramble'] as const;
 export type PickupFormat = (typeof PICKUP_FORMATS)[number];
 export const PICKUP_GROUP_CAP = 4;
 
@@ -78,6 +84,8 @@ interface GameRow {
   handicapAllowance: number;
   facilityId: number | null;
   courseConfigurationId: number | null;
+  gauntletRunnerPlayerId: number | null;
+  gauntletChallengerIds: [number | null, number | null, number | null];
 }
 
 interface PlayerRow {
@@ -274,6 +282,10 @@ export async function saveGame(client: Client, user: AuthUser, body: any) {
     await removeFromGroup(client, user, gameId, body);
     return reload(client, user, gameId);
   }
+  if (action === 'setGauntlet') {
+    await setGauntlet(client, user, gameId, body);
+    return reload(client, user, gameId);
+  }
   if (action === 'saveScores') return saveScores(client, user, gameId, body);
   if (action) throw new HttpError('Unknown action');
   await updateGame(client, user, gameId, body);
@@ -333,6 +345,12 @@ async function updateGame(client: Client, user: AuthUser, gameId: number, body: 
   if (format === 'oceans_11' && bundle.holes.length > 0 && bundle.holes.length !== OCEANS_11_HOLES) {
     throw new HttpError("Ocean's 11 needs an 18-hole course");
   }
+  if (format === 'gauntlet' && bundle.holes.length > 0 && bundle.holes.length !== GAUNTLET_HOLES) {
+    throw new HttpError('The Gauntlet needs an 18-hole course');
+  }
+  if (format === 'gauntlet' && bundle.players.length > 4) {
+    throw new HttpError('The Gauntlet is for exactly 4 players');
+  }
   if (!formatChanged && sizeChanged) {
     const crowded = bundle.teams.find(team => team.members.length > teamSize);
     if (crowded) throw new HttpError(`A team already has more than ${teamSize} players`);
@@ -341,6 +359,7 @@ async function updateGame(client: Client, user: AuthUser, gameId: number, body: 
     if (formatChanged) {
       await client.query(`DELETE FROM pickup_group WHERE game_id = $1`, [gameId]);
       await client.query(`DELETE FROM pickup_team WHERE game_id = $1`, [gameId]);
+      await clearGauntletSetup(client, gameId);
     }
     await client.query(
       `
@@ -423,7 +442,7 @@ async function leaguePlayers(client: Client, user: AuthUser, gameId: number) {
 
 async function addPlayer(client: Client, user: AuthUser, gameId: number, userId: number) {
   const { bundle } = await loadHost(client, gameId, user.id);
-  assertMatchRosterRoom(bundle, 1);
+  assertRosterRoom(bundle, 1);
   if (!userId) throw new HttpError('Choose a player');
   if (bundle.players.some(player => player.userId === userId)) {
     throw new HttpError('That player is already in this game');
@@ -479,7 +498,7 @@ async function addFavorites(client: Client, user: AuthUser, gameId: number) {
   for (const favorite of favorites) {
     if (bundle.players.some(player => player.userId === Number(favorite.userId))) continue;
     try {
-      assertMatchRosterRoom(bundle, 1);
+      assertRosterRoom(bundle, 1);
     } catch {
       break;
     }
@@ -528,7 +547,7 @@ async function listFavorites(client: Client, userId: number) {
 
 async function addGuest(client: Client, user: AuthUser, gameId: number, body: any) {
   const { bundle } = await loadHost(client, gameId, user.id);
-  assertMatchRosterRoom(bundle, 1);
+  assertRosterRoom(bundle, 1);
   const firstName = String(body.firstName || '').trim();
   const lastName = String(body.lastName || '').trim();
   if (!firstName || !lastName) throw new HttpError('First name and last name are required');
@@ -547,6 +566,7 @@ async function removePlayer(client: Client, user: AuthUser, gameId: number, play
   const { bundle } = await loadHost(client, gameId, user.id);
   if (!bundle.players.some(player => player.id === playerId)) throw new HttpError('Player not found', 404);
   await client.query(`DELETE FROM pickup_player WHERE id = $1 AND game_id = $2`, [playerId, gameId]);
+  await clearGauntletIfPlayer(client, bundle, playerId);
 }
 
 async function leaveGame(client: Client, user: AuthUser, gameId: number) {
@@ -557,6 +577,7 @@ async function leaveGame(client: Client, user: AuthUser, gameId: number) {
     throw new HttpError('You already have scores in this game');
   }
   await client.query(`DELETE FROM pickup_player WHERE id = $1 AND game_id = $2`, [access.playerId, gameId]);
+  await clearGauntletIfPlayer(client, bundle, access.playerId);
 }
 
 async function saveCourse(client: Client, user: AuthUser, gameId: number, body: any) {
@@ -568,6 +589,9 @@ async function saveCourse(client: Client, user: AuthUser, gameId: number, body: 
   }
   if (bundle.game.format === 'oceans_11' && holes.length !== OCEANS_11_HOLES) {
     throw new HttpError("Ocean's 11 is an 18-hole game");
+  }
+  if (bundle.game.format === 'gauntlet' && holes.length !== GAUNTLET_HOLES) {
+    throw new HttpError('The Gauntlet is an 18-hole game');
   }
   const facilityId = asNumber(body.facilityId);
   const courseConfigurationId = asNumber(body.courseConfigurationId);
@@ -781,11 +805,43 @@ async function removeFromGroup(client: Client, user: AuthUser, gameId: number, b
   );
 }
 
+async function setGauntlet(client: Client, user: AuthUser, gameId: number, body: any) {
+  const { bundle } = await loadHost(client, gameId, user.id);
+  if (bundle.game.format !== 'gauntlet') throw new HttpError('This format does not use a Gauntlet setup');
+  if (hasScores(bundle)) throw new HttpError('The Runner and Challenger order are locked once a score is entered');
+  if (bundle.players.length !== 4) throw new HttpError('Add exactly 4 players before setting the Gauntlet');
+  const runnerId = Number(body.runnerPlayerId);
+  const challengerIds = Array.isArray(body.challengerPlayerIds)
+    ? body.challengerPlayerIds.map((value: unknown) => Number(value))
+    : [];
+  if (!Number.isInteger(runnerId) || challengerIds.length !== 3 || challengerIds.some((id: number) => !Number.isInteger(id))) {
+    throw new HttpError('Choose a Runner and three Challengers in order');
+  }
+  const ids = [runnerId, ...challengerIds];
+  if (new Set(ids).size !== 4) throw new HttpError('Each player can fill only one Gauntlet role');
+  const seated = new Set(bundle.players.map(player => player.id));
+  if (ids.some(id => !seated.has(id))) throw new HttpError('Every Gauntlet role must be a player in this game');
+  await client.query(
+    `
+      UPDATE pickup_game
+      SET gauntlet_runner_player_id = $2,
+          gauntlet_challenger_1_id = $3,
+          gauntlet_challenger_2_id = $4,
+          gauntlet_challenger_3_id = $5
+      WHERE id = $1
+    `,
+    [gameId, runnerId, challengerIds[0], challengerIds[1], challengerIds[2]]
+  );
+}
+
 async function saveScores(client: Client, user: AuthUser, gameId: number, body: any) {
   const { bundle, access } = await loadAuthorized(client, gameId, user.id);
   const scope = resolveScope(bundle, access, asNumber(body.groupId));
   if (scope.notice) throw new HttpError(scope.notice);
   if (scope.canPickGroup) throw new HttpError('Pick a group');
+  if (bundle.game.format === 'gauntlet' && !gauntletReady(bundle)) {
+    throw new HttpError(gauntletNotice(bundle) ?? 'Set up The Gauntlet before scoring');
+  }
 
   const incoming = (Array.isArray(body.scores) ? body.scores : []).map(normalizeScore);
   for (const score of incoming) {
@@ -884,6 +940,7 @@ function present(
       oceans6: isKeepFormat(game.format),
       oceans11: game.format === 'oceans_11',
       matchPlay: game.format === 'best_ball_match',
+      gauntlet: game.format === 'gauntlet',
       holeCount: bundle.holes.length,
       holes: courseHoleNumbers(bundle),
       startingHole: effectiveStart(bundle),
@@ -913,6 +970,7 @@ function present(
     })),
     leaderboard: leaderboardRows(bundle),
     match: matchBoard(bundle),
+    gauntlet: gauntletBoard(bundle),
     favorites: options.favorites ?? [],
     scorecard: null,
   };
@@ -920,11 +978,64 @@ function present(
   return detail;
 }
 
-function assertMatchRosterRoom(bundle: Bundle, adding: number) {
-  if (bundle.game.format !== 'best_ball_match') return;
-  if (bundle.players.length + adding > 4) {
+function assertRosterRoom(bundle: Bundle, adding: number) {
+  if (bundle.game.format === 'best_ball_match' && bundle.players.length + adding > 4) {
     throw new HttpError('Best Ball Match Play is for 3–4 players');
   }
+  if (bundle.game.format === 'gauntlet' && bundle.players.length + adding > 4) {
+    throw new HttpError('The Gauntlet is for exactly 4 players');
+  }
+}
+
+function gauntletSetupIds(bundle: Bundle): [number, number, number, number] | null {
+  const runner = bundle.game.gauntletRunnerPlayerId;
+  const [first, second, third] = bundle.game.gauntletChallengerIds;
+  if (runner == null || first == null || second == null || third == null) return null;
+  const ids = [runner, first, second, third];
+  if (new Set(ids).size !== 4) return null;
+  const seated = new Set(bundle.players.map(player => player.id));
+  if (ids.some(id => !seated.has(id))) return null;
+  return [runner, first, second, third];
+}
+
+function gauntletReady(bundle: Bundle): boolean {
+  return bundle.game.format === 'gauntlet'
+    && bundle.holes.length === GAUNTLET_HOLES
+    && bundle.players.length === 4
+    && gauntletSetupIds(bundle) != null;
+}
+
+function gauntletNotice(bundle: Bundle): string | null {
+  if (bundle.game.format !== 'gauntlet') return null;
+  if (bundle.holes.length === 0) return 'Save the course before this round can be scored.';
+  if (bundle.holes.length !== GAUNTLET_HOLES) return 'The Gauntlet needs an 18-hole course.';
+  if (bundle.players.length !== 4) return 'Add exactly 4 players to start The Gauntlet.';
+  if (!gauntletSetupIds(bundle)) return 'Set the Runner and Challenger order before scoring.';
+  return null;
+}
+
+async function clearGauntletSetup(client: Client, gameId: number) {
+  await client.query(
+    `
+      UPDATE pickup_game
+      SET gauntlet_runner_player_id = NULL,
+          gauntlet_challenger_1_id = NULL,
+          gauntlet_challenger_2_id = NULL,
+          gauntlet_challenger_3_id = NULL
+      WHERE id = $1
+    `,
+    [gameId]
+  );
+}
+
+async function clearGauntletIfPlayer(client: Client, bundle: Bundle, playerId: number) {
+  if (bundle.game.format !== 'gauntlet') return;
+  const ids = [
+    bundle.game.gauntletRunnerPlayerId,
+    ...bundle.game.gauntletChallengerIds,
+  ];
+  if (!ids.includes(playerId)) return;
+  await clearGauntletSetup(client, bundle.game.id);
 }
 
 function matchReady(bundle: Bundle): boolean {
@@ -1014,6 +1125,125 @@ function matchBoard(bundle: Bundle) {
   };
 }
 
+function computeGauntlet(bundle: Bundle): GauntletState | null {
+  const setup = gauntletSetupIds(bundle);
+  if (!gauntletReady(bundle) || !setup) return null;
+  try {
+    return scoreGauntlet(
+      playOrderedHoles(bundle),
+      playerSetups(bundle),
+      setup[0],
+      [setup[1], setup[2], setup[3]],
+      grossesFor(bundle),
+      bundle.game.handicapAllowance
+    );
+  } catch {
+    return null;
+  }
+}
+
+function playerFace(bundle: Bundle, playerId: number) {
+  const player = bundle.players.find(item => item.id === playerId);
+  return {
+    playerId,
+    userId: player?.userId ?? null,
+    displayName: player?.displayName ?? 'Player',
+    photo: player?.photo ?? null,
+    faces: [{ name: player?.displayName ?? 'Player', photo: player?.photo ?? null }],
+  };
+}
+
+function gauntletBoard(bundle: Bundle) {
+  if (bundle.game.format !== 'gauntlet') return null;
+  const notice = gauntletNotice(bundle);
+  const setup = gauntletSetupIds(bundle);
+  const state = computeGauntlet(bundle);
+  const copy = state ? gauntletMatchupCopy(state) : { currentMatchup: null, explanation: null };
+  return {
+    ready: gauntletReady(bundle),
+    locked: hasScores(bundle),
+    notice,
+    runnerPlayerId: bundle.game.gauntletRunnerPlayerId,
+    challengerPlayerIds: bundle.game.gauntletChallengerIds,
+    runner: setup ? playerFace(bundle, setup[0]) : null,
+    challengers: state
+      ? state.challengers.map(item => ({
+          ...playerFace(bundle, item.playerId),
+          order: item.order,
+          victories: item.victories,
+          current: state.currentChallengerId === item.playerId,
+        }))
+      : (setup
+        ? setup.slice(1).map((playerId, index) => ({
+            ...playerFace(bundle, playerId),
+            order: index + 1,
+            victories: 0,
+            current: index === 0,
+          }))
+        : []),
+    victories: state?.victories ?? 0,
+    status: state?.status ?? 'not_started',
+    complete: state?.complete ?? false,
+    currentMatchup: copy.currentMatchup,
+    explanation: copy.explanation,
+    holes: state?.holes.map(hole => ({
+      sequence: hole.sequence,
+      displayHoleNumber: hole.displayHoleNumber,
+      opponentId: hole.opponentId,
+      opponentName: hole.opponentName,
+      runnerNet: hole.runnerNet,
+      opponentNet: hole.opponentNet,
+      result: hole.result,
+      isPostGauntlet: hole.isPostGauntlet,
+    })) ?? [],
+  };
+}
+
+function gauntletLeaderboardRows(bundle: Bundle) {
+  const board = gauntletBoard(bundle);
+  if (!board?.ready || !board.runner) return [];
+  const runner = board.runner;
+  const rows = [
+    {
+      rank: 1,
+      competitorId: runner.playerId,
+      kind: 'player' as const,
+      name: runner.displayName,
+      detailName: runner.displayName,
+      thru: board.holes.filter(hole => hole.result !== 'incomplete' && hole.result !== 'post').length,
+      total: null as number | null,
+      toPar: null as number | null,
+      lastHole: null as number | null,
+      finished: board.complete,
+      keeps: null,
+      memberUserIds: runner.userId == null ? [] : [runner.userId],
+      faces: runner.faces,
+      card: [],
+      matchPosition: `${board.victories}/6`,
+      matchWinner: board.status === 'successful',
+    },
+    ...board.challengers.map((challenger, index) => ({
+      rank: index + 2,
+      competitorId: challenger.playerId,
+      kind: 'player' as const,
+      name: challenger.displayName,
+      detailName: challenger.displayName,
+      thru: challenger.victories,
+      total: null as number | null,
+      toPar: null as number | null,
+      lastHole: null as number | null,
+      finished: board.complete,
+      keeps: null,
+      memberUserIds: challenger.userId == null ? [] : [challenger.userId],
+      faces: challenger.faces,
+      card: [],
+      matchPosition: `${challenger.victories}/2`,
+      matchWinner: challenger.victories >= 2,
+    })),
+  ];
+  return rows;
+}
+
 function matchLeaderboardRows(bundle: Bundle) {
   const state = computeMatch(bundle);
   if (!state) return [];
@@ -1082,6 +1312,7 @@ function matchLeaderboardRows(bundle: Bundle) {
 function leaderboardRows(bundle: Bundle) {
   if (bundle.holes.length === 0) return [];
   if (bundle.game.format === 'best_ball_match') return matchLeaderboardRows(bundle);
+  if (bundle.game.format === 'gauntlet') return gauntletLeaderboardRows(bundle);
   const format = bundle.game.format;
   const scored = scoreRound(
     format,
@@ -1132,6 +1363,7 @@ function scorecardFor(bundle: Bundle, access: Access, requestedGroupId: number |
   const scope = resolveScope(bundle, access, requestedGroupId, fullCard);
   const format = bundle.game.format;
   const match = format === 'best_ball_match' ? computeMatch(bundle) : null;
+  const gauntlet = format === 'gauntlet' ? computeGauntlet(bundle) : null;
   const players = playerSetups(bundle).filter(player => scope.playerIds.includes(player.userId));
   const teams = teamSetups(bundle).filter(team => scope.teamIds.includes(team.teamId));
   let holes: Array<{
@@ -1153,6 +1385,9 @@ function scorecardFor(bundle: Bundle, access: Access, requestedGroupId: number |
     }>;
     matchResult?: string;
     isPostMatch?: boolean;
+    gauntletResult?: string;
+    gauntletOpponent?: string | null;
+    isPostGauntlet?: boolean;
   }> = [];
 
   if (scope.playerIds.length > 0 || scope.teamIds.length > 0) {
@@ -1214,6 +1449,17 @@ function scorecardFor(bundle: Bundle, access: Access, requestedGroupId: number |
           kept: line.kept,
         })),
       }));
+      if (gauntlet) {
+        holes = holes.map(hole => {
+          const result = gauntlet.holes.find(item => item.sequence === hole.sequence);
+          return {
+            ...hole,
+            gauntletResult: result?.result,
+            gauntletOpponent: result?.opponentName ?? null,
+            isPostGauntlet: result?.isPostGauntlet ?? false,
+          };
+        });
+      }
     }
   }
 
@@ -1230,6 +1476,9 @@ function scorecardFor(bundle: Bundle, access: Access, requestedGroupId: number |
   if (!notice && format === 'best_ball_match' && !matchReady(bundle) && bundle.holes.length > 0) {
     notice = 'Seat two teams as 2 vs 2 or 2 vs 1 before scoring.';
   }
+  if (!notice && format === 'gauntlet') {
+    notice = gauntletNotice(bundle);
+  }
 
   return {
     host: access.role === 'host',
@@ -1237,6 +1486,7 @@ function scorecardFor(bundle: Bundle, access: Access, requestedGroupId: number |
     oceans6: isKeepFormat(format),
     oceans11: format === 'oceans_11',
     matchPlay: format === 'best_ball_match',
+    gauntlet: format === 'gauntlet',
     holes,
     teams: bundle.teams.map(team => ({ teamId: team.id, name: team.name })),
     groups,
@@ -1260,6 +1510,17 @@ function scorecardFor(bundle: Bundle, access: Access, requestedGroupId: number |
           team2Name: match.team2.name,
         }
       : null,
+    gauntletBoard: gauntlet
+      ? {
+          victories: gauntlet.victories,
+          status: gauntlet.status,
+          complete: gauntlet.complete,
+          currentMatchup: gauntletMatchupCopy(gauntlet).currentMatchup,
+          explanation: gauntletMatchupCopy(gauntlet).explanation,
+          runnerName: gauntlet.runnerName,
+          currentChallengerName: gauntlet.currentChallengerName,
+        }
+      : null,
   };
 }
 
@@ -1279,6 +1540,10 @@ function resolveScope(bundle: Bundle, access: Access, requestedGroupId: number |
   }
   if (bundle.players.length === 0) {
     return { ...empty, notice: 'Add players before scoring' };
+  }
+  if (bundle.game.format === 'gauntlet') {
+    const notice = gauntletNotice(bundle);
+    if (notice) return { ...empty, notice };
   }
   if (isTeamFormat(bundle.game.format) && !bundle.teams.some(team => team.members.length > 0)) {
     return { ...empty, notice: 'Put players on teams before scoring' };
@@ -1541,7 +1806,11 @@ async function loadBundle(client: Client, gameId: number): Promise<Bundle> {
       SELECT g.id, g.host_user_id AS "hostUserId", u.display_name AS "hostName",
              g.name, g.play_date::text AS "playDate", g.format,
              g.team_size AS "teamSize", g.handicap_allowance::float AS "handicapAllowance",
-             g.facility_id AS "facilityId", g.course_configuration_id AS "courseConfigurationId"
+             g.facility_id AS "facilityId", g.course_configuration_id AS "courseConfigurationId",
+             g.gauntlet_runner_player_id AS "gauntletRunnerPlayerId",
+             g.gauntlet_challenger_1_id AS "gauntletChallenger1Id",
+             g.gauntlet_challenger_2_id AS "gauntletChallenger2Id",
+             g.gauntlet_challenger_3_id AS "gauntletChallenger3Id"
       FROM pickup_game g
       JOIN app_user u ON u.id = g.host_user_id
       WHERE g.id = $1
@@ -1677,6 +1946,12 @@ async function loadBundle(client: Client, gameId: number): Promise<Bundle> {
       handicapAllowance: Number(gameRow.handicapAllowance),
       facilityId: gameRow.facilityId == null ? null : Number(gameRow.facilityId),
       courseConfigurationId: gameRow.courseConfigurationId == null ? null : Number(gameRow.courseConfigurationId),
+      gauntletRunnerPlayerId: gameRow.gauntletRunnerPlayerId == null ? null : Number(gameRow.gauntletRunnerPlayerId),
+      gauntletChallengerIds: [
+        gameRow.gauntletChallenger1Id == null ? null : Number(gameRow.gauntletChallenger1Id),
+        gameRow.gauntletChallenger2Id == null ? null : Number(gameRow.gauntletChallenger2Id),
+        gameRow.gauntletChallenger3Id == null ? null : Number(gameRow.gauntletChallenger3Id),
+      ],
     },
     roundId,
     players: players.rows.map(player => ({

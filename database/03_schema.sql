@@ -272,7 +272,7 @@ CREATE TABLE pickup_game (
     name                    TEXT NOT NULL,
     play_date               DATE NOT NULL,
     format                  TEXT NOT NULL CHECK (format IN (
-                                'stroke_play', 'best_ball', 'best_ball_match', 'oceans_6', 'oceans_11', 'scramble'
+                                'stroke_play', 'best_ball', 'best_ball_match', 'oceans_6', 'oceans_11', 'scramble', 'gauntlet'
                             )),
     team_size               INTEGER NOT NULL DEFAULT 1 CHECK (team_size BETWEEN 1 AND 4),
     handicap_allowance      NUMERIC(5,1) NOT NULL DEFAULT 100,
@@ -333,6 +333,12 @@ CREATE INDEX pickup_player_game_idx ON pickup_player(game_id);
 CREATE UNIQUE INDEX pickup_player_user_idx
     ON pickup_player (game_id, user_id)
     WHERE user_id IS NOT NULL;
+
+ALTER TABLE pickup_game
+    ADD COLUMN gauntlet_runner_player_id INTEGER REFERENCES pickup_player(id) ON DELETE SET NULL,
+    ADD COLUMN gauntlet_challenger_1_id INTEGER REFERENCES pickup_player(id) ON DELETE SET NULL,
+    ADD COLUMN gauntlet_challenger_2_id INTEGER REFERENCES pickup_player(id) ON DELETE SET NULL,
+    ADD COLUMN gauntlet_challenger_3_id INTEGER REFERENCES pickup_player(id) ON DELETE SET NULL;
 
 CREATE TABLE pickup_team (
     id          SERIAL PRIMARY KEY,

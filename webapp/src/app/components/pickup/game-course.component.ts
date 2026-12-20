@@ -34,6 +34,7 @@ export class GameCourseComponent implements OnInit {
   savedConfigurationId: number | null = null;
   startingHole: number | null = null;
   oceans11 = false;
+  gauntlet = false;
   error = '';
   busy = false;
   private loadToken = 0;
@@ -61,6 +62,7 @@ export class GameCourseComponent implements OnInit {
       this.startingHole = detail.game.startingHole ?? null;
       this.alreadySaved = detail.game.courseReady;
       this.oceans11 = !!detail.game.oceans11;
+      this.gauntlet = !!detail.game.gauntlet;
       if (this.facilityId) {
         this.configurations = await this.platform.configurations(this.facilityId).catch(() => []);
       }
@@ -91,6 +93,10 @@ export class GameCourseComponent implements OnInit {
 
   holeNumber(hole: DraftHole): number {
     return hole.displayHoleNumber || hole.sequence;
+  }
+
+  get needsEighteen(): boolean {
+    return this.oceans11 || this.gauntlet;
   }
 
   async onConfigurationChange(): Promise<void> {

@@ -21,6 +21,15 @@
           · Halved: {{ card.match.holesHalved }}
         </p>
       }
+      @if (card.gauntletBoard) {
+        @if (card.gauntletBoard.status === 'successful') {
+          <p class="match-final">Gauntlet complete — 6/6</p>
+        } @else if (card.gauntletBoard.status === 'unsuccessful') {
+          <p class="match-final match-halved">Round over — {{ card.gauntletBoard.victories }}/6</p>
+        } @else if (card.gauntletBoard.currentMatchup) {
+          <p class="match-progress">{{ card.gauntletBoard.currentMatchup }} · {{ card.gauntletBoard.victories }}/6</p>
+        }
+      }
       @if (card.notice) {
         <p class="page-note">{{ card.notice }}</p>
       }
@@ -40,7 +49,12 @@
           }
 
           @for (hole of card.holes; track hole.sequence) {
-            <a class="sc-cell" [routerLink]="['/games', gameId, 'score']" [queryParams]="{ hole: holeNumber(hole) }">{{ holeNumber(hole) }}</a>
+            <a class="sc-cell" [routerLink]="['/games', gameId, 'score']" [queryParams]="{ hole: holeNumber(hole) }">
+              {{ holeNumber(hole) }}
+              @if (gauntletNote(hole)) {
+                <span class="sc-out-label">{{ gauntletNote(hole) }}</span>
+              }
+            </a>
             <a class="sc-cell sc-muted" [routerLink]="['/games', gameId, 'score']" [queryParams]="{ hole: holeNumber(hole) }">{{ hole.par }}</a>
             @for (column of columns; track column.key) {
               <a class="sc-cell" [routerLink]="['/games', gameId, 'score']" [queryParams]="{ hole: holeNumber(hole) }"

@@ -73,6 +73,15 @@ export class GameCardComponent implements OnInit {
     return this.line(hole, key)?.kept === false;
   }
 
+  gauntletNote(hole: PickupScoreHole): string {
+    if (!this.card?.gauntlet) return '';
+    if (hole.isPostGauntlet) return 'After';
+    if (hole.gauntletResult === 'win') return 'Won';
+    if (hole.gauntletResult === 'halved') return 'Tied';
+    if (hole.gauntletResult === 'loss') return 'Held';
+    return '';
+  }
+
   relation(hole: PickupScoreHole, key: string): 'under' | 'over' | null {
     const gross = this.line(hole, key)?.gross;
     if (gross == null) return null;

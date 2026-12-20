@@ -55,14 +55,16 @@
         </div>
         <span></span>
       </header>
-      @if (startNote) {
-        <p class="page-note">{{ startNote }}</p>
-      }
-      @if (matchNote) {
-        <p class="page-note match-status-note">{{ matchNote }}</p>
-      }
-      @if (matchProgress) {
-        <p class="match-progress">{{ matchProgress }}</p>
+      @if (!card.gauntlet) {
+        @if (startNote) {
+          <p class="page-note">{{ startNote }}</p>
+        }
+        @if (matchNote) {
+          <p class="page-note match-status-note">{{ matchNote }}</p>
+        }
+        @if (matchProgress) {
+          <p class="match-progress">{{ matchProgress }}</p>
+        }
       }
 
       @if (card.notice) {
